@@ -45,3 +45,10 @@
 - [ ] Conferir na tela: "Sugerir rascunho" da Análise do Gestor e "Comunicação Persuasiva" continuam funcionando com o modelo novo (não testados ao vivo nesta parte).
 - [X] Parte 3 ao vivo (fase64-cassie-modos.spec.ts): Assistente não cita número da conta; Analista devolve o investimento exato do mês (R$ 79.973,41, igual ao relatório mensal); Consultora no formato Gargalo/Evidência/Ações; Auditora só com os riscos detectados.
 - [ ] Dados demo estão parados em outubro (novembro e dezembro zerados): "Recriar" a demo antes da bateria da Parte 4.
+
+## 64b. Para você testar (C.A.S.S.I.E., Partes 2 e 3)
+- [ ] **Git**: refazer o login do GitHub neste computador e rodar `git push origin master` — há commits só locais desde 29/11 (o push dá 403 ou fica esperando login). Enquanto isso, mudanças de tela não chegam à Vercel.
+- [ ] **Cassie na tela** (cliente demo, depois de "Recriar" os dados demo): Assistente recusa número da conta e indica Dashboard/Analista; Analista traz números iguais aos do Dashboard e classifica bom/ruim/neutro; Consultora responde Gargalo/Evidência/Ações; Auditora lista riscos por gravidade.
+- [ ] **Plano**: logado como cliente Validação só aparece o Assistente; Escala, Assistente + Analista; Dominação, os 4.
+- [ ] **"Sugerir rascunho"** da Análise do Gestor e **Comunicação Persuasiva** funcionando com o modelo novo.
+- [ ] **Conversa antiga**: se a Cassie disser "corrijo minha resposta anterior", é histórico do contexto velho — confirmar que some depois de algumas perguntas novas.
