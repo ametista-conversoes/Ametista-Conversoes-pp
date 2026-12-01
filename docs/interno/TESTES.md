@@ -52,3 +52,5 @@
 - [ ] **Plano**: logado como cliente Validação só aparece o Assistente; Escala, Assistente + Analista; Dominação, os 4.
 - [ ] **"Sugerir rascunho"** da Análise do Gestor e **Comunicação Persuasiva** funcionando com o modelo novo.
 - [ ] **Conversa antiga**: se a Cassie disser "corrijo minha resposta anterior", é histórico do contexto velho — confirmar que some depois de algumas perguntas novas.
+- [X] Parte 4: `npm run eval:cassie` — rodada `ajuste-1` (01/12) com os 4 modos aprovados; relatório em `docs/interno/cassie-eval/`.
+- [ ] Conferir na tela o cliente demo novo **"Auditoria (demo)"** (aparece em Clientes com selo Demonstração; entra na contagem de clientes ativos do Dashboard Executivo).

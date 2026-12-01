@@ -59,6 +59,7 @@ describe('buildFunnelBlock', () => {
     expect(block).toContain('Qualificados | 20 | lead → qualificado: 40,00%')
     expect(block).toContain('Agendados | 10 | qualificado → agendado: 50,00%')
     expect(block).toContain('Vendas | 5 | lead → venda: 10,00%')
+    expect(block).toContain('Agendado → venda: 50,00%')
   })
 })
 
@@ -120,5 +121,19 @@ describe('detectRisks', () => {
     expect(risks).toHaveLength(8)
     expect(risks[0].severity).toBe('alta')
     expect(risks.at(-1)!.severity).not.toBe('alta')
+  })
+
+  it('dado da campanha terminando ontem (sync real) ainda detecta pixel e fadiga', () => {
+    const yesterday = '2026-12-14'
+    const risks = detectRisks({
+      ...emptyAudit(today),
+      campaignDays: [
+        ...days('Pixel quebrado', yesterday, (age) => ({ conversions: age <= 2 ? 0 : 3 })),
+        ...days('Cansada', yesterday, (age) => ({ clicks: age <= 6 ? 10 : age <= 13 ? 15 : 22 })),
+      ],
+    })
+    expect(risks.map((r) => r.title)).toEqual(
+      expect.arrayContaining([expect.stringContaining('Pixel quebrado'), expect.stringContaining('Cansada')]),
+    )
   })
 })

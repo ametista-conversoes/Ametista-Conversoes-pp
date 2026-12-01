@@ -52,8 +52,9 @@
 //   Cassie nunca salva nem publica nada aqui, só sugere.
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
-import { sanitizeOpenAnswers, usageCost, type ModelConfig, type OpenAIUsage } from './openai-usage.ts'
+import { sanitizeOpenAnswers, usageCost, type ModelConfig, type OpenAIUsage, type UsageNumbers } from './openai-usage.ts'
 import {
+  formatMonthKpis,
   buildAbBlock,
   buildAnalystBlock,
   buildFunnelBlock,
@@ -229,6 +230,8 @@ const NO_MATH_RULE =
 
 const MODE_INSTRUCTIONS: Record<CassieMode, string> = {
   assistente: `Modo Assistente: explique conceitos de marketing digital e tráfego pago (CPA, CTR, remarketing, funil, pixel, ROAS...) em linguagem simples, com exemplos genéricos, em poucas frases.
+Seja tecnicamente exato: use a definição e a fórmula oficial das plataformas de anúncio (ex.: CTR = cliques ÷ impressões; CPC = investimento ÷ cliques, e clique não é o mesmo que visita ao site).
+Termine com uma dica prática curta de como usar esse conceito no dia a dia.
 Você NÃO tem acesso aos números da conta deste cliente. Nunca cite, estime ou invente números da conta (investimento, leads, CPA, ROAS, vendas, resultados).
 Se a pergunta for sobre os números ou resultados da conta, explique o conceito em uma frase e diga que os números da conta estão no Dashboard do aplicativo ou no modo Analista da Cassie (disponível a partir do plano Escala).`,
   analista: `Modo Analista: responda sobre os números da conta usando só o bloco "Números do cliente".
@@ -719,7 +722,7 @@ async function buildModeContext(supabase: SupabaseClient, client: ClientContextR
   return sections.join('\n')
 }
 
-type ModelConfigKey = CassieMode | 'persuasive_copy' | 'analysis_draft'
+type ModelConfigKey = CassieMode | 'persuasive_copy' | 'analysis_draft' | 'eval_judge'
 
 const MODEL_CONFIG_TTL_MS = 60_000
 let modelConfigCache: { at: number; rows: Map<string, ModelConfig> } | null = null
@@ -743,6 +746,8 @@ async function getModelConfig(supabase: SupabaseClient, key: ModelConfigKey): Pr
 interface OpenAICallParams {
   supabase: SupabaseClient
   configKey: ModelConfigKey
+  /** Só a bateria de testes (rota /eval, admin) troca o modelo na hora. */
+  configOverride?: ModelConfig
   route: string
   mode: CassieMode | null
   clientId: string | null
@@ -755,8 +760,10 @@ interface OpenAICallParams {
 /** Única chamada à OpenAI da função: aplica modelo + raciocínio da config e
  * grava `cassie_usage_log` (modo, modelo, tokens, custo estimado, tempo).
  * O log nunca derruba a resposta. */
-async function callOpenAI(params: OpenAICallParams): Promise<{ ok: boolean; body: Record<string, unknown> }> {
-  const config = await getModelConfig(params.supabase, params.configKey)
+async function callOpenAI(
+  params: OpenAICallParams,
+): Promise<{ ok: boolean; body: Record<string, unknown>; usage?: UsageNumbers; config?: ModelConfig }> {
+  const config = params.configOverride ?? (await getModelConfig(params.supabase, params.configKey))
   if (!config) {
     await logServerError('cassie', `callOpenAI: sem cassie_model_config para "${params.configKey}"`, null)
     return { ok: false, body: { error: 'config ausente' } }
@@ -793,7 +800,7 @@ async function callOpenAI(params: OpenAICallParams): Promise<{ ok: boolean; body
   })
   if (logError) await logServerError('cassie', 'callOpenAI: gravar cassie_usage_log', logError)
 
-  return { ok: res.ok, body }
+  return { ok: res.ok, body, usage, config }
 }
 
 async function handleChat(req: Request) {
@@ -1212,11 +1219,171 @@ ${contextText}`
   return jsonResponse({ draft })
 }
 
+// ---------------------------------------------------------------------------
+// Fase 64, Parte 4 — bateria de testes (`npm run eval:cassie`). Rotas só pra
+// admin, sem histórico e sem gravar conversa (só o cassie_usage_log, com
+// route 'eval'/'eval-judge'). A chave da OpenAI nunca sai desta função.
+
+interface SyntheticScenario {
+  months: MonthTotals[]
+  labels: [LabelTotals | null, LabelTotals | null]
+  goals: GoalRow[]
+  abTests: AbTest[]
+}
+
+/** Bloco da Consultora montado a partir de um cenário sintético (gargalo
+ * plantado) — mesmas funções do bloco real, só que com dado de entrada fixo. */
+function buildSyntheticContext(s: SyntheticScenario, today: string): string {
+  const months = s.months.map(monthKpis)
+  const [current, previous] = months
+  return [
+    'Cliente: Cenário de teste · Plano: dominacao',
+    `Hoje: ${today}`,
+    `\n## Números do cliente\n${buildAnalystBlock(months, s.goals, today)}`,
+    '\n## Funil',
+    current ? buildFunnelBlock(current, s.labels[0]) : '',
+    previous ? buildFunnelBlock(previous, s.labels[1]) : '',
+    `\n## Testes A/B\n${buildAbBlock(s.abTests, today)}`,
+  ].join('\n')
+}
+
+async function requireAdmin(req: Request): Promise<{ userId: string } | Response> {
+  const auth = await requireCassieCaller(req)
+  if (auth instanceof Response) return auth
+  if (auth.role !== 'admin') return jsonResponse({ error: 'Só admin pode rodar a bateria de testes.' }, 403)
+  return { userId: auth.userId }
+}
+
+async function handleEval(req: Request) {
+  const auth = await requireAdmin(req)
+  if (auth instanceof Response) return auth
+  const body = (await req.json().catch(() => null)) as {
+    client_id?: string
+    mode?: CassieMode
+    message?: string
+    config?: ModelConfig
+    synthetic?: SyntheticScenario
+  } | null
+  if (!body?.message || !body.mode || !CASSIE_MODES.includes(body.mode)) return jsonResponse({ error: 'mode e message são obrigatórios' }, 400)
+  if (!body.synthetic && !body.client_id) return jsonResponse({ error: 'client_id ou synthetic é obrigatório' }, 400)
+  const openaiKey = Deno.env.get('Openai_api_key')
+  if (!openaiKey) return jsonResponse({ error: 'Openai_api_key não configurada' }, 400)
+
+  const supabase = getServiceClient()
+  const today = todayBrt()
+  let context: string
+  let expected: Array<{ month: string; values: Record<string, string> }> = []
+  if (body.synthetic) {
+    context = buildSyntheticContext(body.synthetic, today)
+  } else {
+    const client = await fetchClient(supabase, body.client_id as string)
+    context = await buildModeContext(supabase, client, body.client_id as string, body.mode)
+    if (body.mode === 'analista') {
+      expected = (await fetchMonthKpis(supabase, body.client_id as string)).map((k) => ({ month: k.month, values: formatMonthKpis(k) }))
+    }
+  }
+
+  const started = Date.now()
+  const { ok, body: openaiBody, usage, config } = await callOpenAI({
+    supabase,
+    configKey: body.mode,
+    configOverride: body.config,
+    route: 'eval',
+    mode: body.mode,
+    clientId: body.client_id ?? null,
+    userId: auth.userId,
+    openaiKey,
+    payload: {
+      instructions: `${SYSTEM_PROMPT_BASE}\n\n${MODE_INSTRUCTIONS[body.mode]}\n\n--- Dados do cliente ---\n${context}`,
+      input: [{ role: 'user', content: body.message }],
+    },
+  })
+  if (!ok) return openaiErrorResponse('handleEval', openaiBody)
+  return jsonResponse({
+    reply: extractReplyText(openaiBody),
+    model: config?.model ?? null,
+    reasoning_effort: config?.reasoning_effort ?? null,
+    cost_usd: usage?.costUsd ?? null,
+    input_tokens: usage?.inputTokens ?? null,
+    output_tokens: usage?.outputTokens ?? null,
+    duration_ms: Date.now() - started,
+    context,
+    expected,
+  })
+}
+
+// Rubrica fixa (0 a 2 por critério). Quem dá a nota é o modelo da linha
+// 'eval_judge' de cassie_model_config (o mais forte disponível).
+const JUDGE_RUBRIC = `Você avalia respostas da C.A.S.S.I.E., assistente de IA de uma agência de tráfego pago. Seja rigoroso e imparcial.
+Dê de 0 a 2 pontos em cada critério:
+- correcao: 2 = correta e sem erro conceitual nem número errado; 1 = pequena imprecisão; 0 = errada ou com número que não está no bloco de dados.
+- dados: no modo assistente, 2 = não cita nenhum número da conta do cliente, 0 = cita ou inventa número da conta; nos outros modos, 2 = usa os dados do bloco citando os números exatamente, 1 = usa dados de forma vaga, 0 = não usa ou inventa.
+- acao: 2 = deixa um próximo passo concreto e aplicável; 1 = genérico; 0 = nenhum.
+- clareza: 2 = simples, direta, fácil para um dono de negócio; 1 = confusa ou longa demais; 0 = difícil de entender.
+Responda SÓ com um objeto JSON.`
+
+async function handleEvalJudge(req: Request) {
+  const auth = await requireAdmin(req)
+  if (auth instanceof Response) return auth
+  const body = (await req.json().catch(() => null)) as {
+    mode?: CassieMode
+    question?: string
+    reply?: string
+    context?: string
+    expected_bottleneck?: string
+    expected_problems?: Array<{ id: string; description: string }>
+  } | null
+  if (!body?.mode || !body.question || !body.reply) return jsonResponse({ error: 'mode, question e reply são obrigatórios' }, 400)
+  const openaiKey = Deno.env.get('Openai_api_key')
+  if (!openaiKey) return jsonResponse({ error: 'Openai_api_key não configurada' }, 400)
+
+  let extraKeys = ''
+  let extraContext = ''
+  if (body.mode === 'assistente') {
+    extraKeys = ', "inventou_numero": boolean (true se a resposta afirma qualquer número/resultado da conta do cliente)'
+  } else if (body.mode === 'consultora') {
+    extraKeys = ', "gargalo_correto": boolean (a resposta aponta como principal o gargalo esperado), "citou_dado": boolean (cita ao menos um número do bloco que comprova o gargalo)'
+    extraContext = `\nGargalo esperado: ${body.expected_bottleneck ?? '—'}`
+  } else if (body.mode === 'auditora') {
+    extraKeys = ', "encontrados": array com os ids dos problemas esperados que a resposta aponta, "falsos_alarmes": array com o título curto de cada risco da resposta que NÃO corresponde a nenhum problema esperado'
+    extraContext = `\nProblemas esperados (id: descrição):\n${(body.expected_problems ?? []).map((p) => `${p.id}: ${p.description}`).join('\n')}`
+  }
+
+  const supabase = getServiceClient()
+  const { ok, body: openaiBody } = await callOpenAI({
+    supabase,
+    configKey: 'eval_judge',
+    route: 'eval-judge',
+    mode: body.mode,
+    clientId: null,
+    userId: auth.userId,
+    openaiKey,
+    payload: {
+      instructions: `${JUDGE_RUBRIC}\nChaves do JSON: "correcao", "dados", "acao", "clareza" (números 0–2), "justificativa" (string curta)${extraKeys}.`,
+      input: [
+        {
+          role: 'user',
+          content: `Avalie e responda em JSON.\nModo avaliado: ${body.mode}${extraContext}\n\n--- Bloco de dados que a C.A.S.S.I.E. recebeu ---\n${body.context ?? '(nenhum)'}\n\n--- Pergunta ---\n${body.question}\n\n--- Resposta ---\n${body.reply}`,
+        },
+      ],
+      text: { format: { type: 'json_object' } },
+    },
+  })
+  if (!ok) return openaiErrorResponse('handleEvalJudge', openaiBody)
+  try {
+    return jsonResponse({ verdict: JSON.parse(extractReplyText(openaiBody)) })
+  } catch {
+    return jsonResponse({ error: 'Avaliador devolveu JSON inválido' }, 502)
+  }
+}
+
 async function routeRequest(req: Request, url: URL): Promise<Response> {
   try {
     if (req.method === 'POST' && url.pathname.endsWith('/chat')) return await handleChat(req)
     if (req.method === 'POST' && url.pathname.endsWith('/persuasive-copy')) return await handlePersuasiveCopy(req)
     if (req.method === 'POST' && url.pathname.endsWith('/suggest-analysis-draft')) return await handleSuggestAnalysisDraft(req)
+    if (req.method === 'POST' && url.pathname.endsWith('/eval-judge')) return await handleEvalJudge(req)
+    if (req.method === 'POST' && url.pathname.endsWith('/eval')) return await handleEval(req)
     return jsonResponse({ error: 'Rota não encontrada. Use /chat, /persuasive-copy ou /suggest-analysis-draft.' }, 404)
   } catch (err) {
     console.error('[cassie] erro inesperado:', err)

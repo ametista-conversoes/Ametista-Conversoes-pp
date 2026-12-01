@@ -1335,6 +1335,161 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
   ])
 }
 
+// ---------------------------------------------------------------------------
+// Fase 64, Parte 4 — cliente demo "Auditoria (demo)" para a bateria de testes
+// da C.A.S.S.I.E. (modo Auditora): 8 problemas plantados de propósito e NADA
+// além deles (sem incidente, alerta grave ou tarefa do Kanban atrasada), pra
+// medir acerto e falso alarme. Sem login de cliente; só dados fictícios.
+//   1. CPA dos últimos 7 dias ~49% acima da meta (R$ 67 x R$ 45);
+//   2. "Prospecção — Formulário" com gasto e 0 conversões nos últimos 3 dias;
+//   3. "Remarketing — Carrossel" com CTR caindo 2 semanas seguidas (2,2% →
+//      1,5% → 1,0%) e investimento estável (fadiga, por campanha);
+//   4. tarefa do cliente (Workflows do Cliente) atrasada há 6 dias;
+//   5. ritmo de verba projetando ~R$ 108 mil no mês, acima dos R$ 90 mil do
+//      plano Dominação;
+//   6. 15 leads em "Novo" há 4 a 9 dias;
+//   7. última Análise do Gestor publicada há 45 dias (plano pede semanal);
+//   8. teste A/B rodando há 40 dias sem decisão.
+const AUDITORIA_NAME = 'Auditoria (demo)'
+
+async function ensureAuditoriaShell(supabase: SupabaseClient): Promise<string> {
+  const fields = { is_demo: true, status: 'active', plan: 'dominacao', chosen_platform: 'meta', average_ticket: 300, leads_to_close: 5 }
+  const { data: existing, error: findError } = await supabase.from('clients').select('id').eq('name', AUDITORIA_NAME).maybeSingle()
+  if (findError) throw findError
+  if (existing) {
+    const { error } = await supabase.from('clients').update(fields).eq('id', existing.id)
+    if (error) throw error
+    return existing.id as string
+  }
+  const { data: created, error: insertError } = await supabase
+    .from('clients')
+    .insert({ name: AUDITORIA_NAME, company: 'Conta fictícia para testes da Auditora', email: 'auditoria@exemplo.invalid', ...fields })
+    .select('id')
+    .single()
+  if (insertError) throw insertError
+  return created.id as string
+}
+
+async function seedAuditoria(supabase: SupabaseClient, clientId: string, todayISO: string): Promise<void> {
+  const dayMs = 86_400_000
+  const todayMs = Date.parse(`${todayISO}T00:00:00Z`)
+  const daysAgo = (n: number) => isoDate(new Date(todayMs - n * dayMs))
+  const dayOfMonth = new Date(todayMs).getUTCDate()
+  const span = Math.max(28, dayOfMonth) // cobre as 3 semanas dos detectores e o mês corrente
+
+  const { data: metaAsset, error: metaAssetErr } = await supabase
+    .from('digital_assets')
+    .insert({ name: 'Meta Ads — Auditoria', client_id: clientId, type: 'ad_account', platform: 'meta_ads', status: 'active' })
+    .select('id')
+    .single()
+  if (metaAssetErr) throw metaAssetErr
+  const { data: metaConn, error: metaConnErr } = await supabase
+    .from('digital_asset_connections')
+    .insert({ digital_asset_id: metaAsset.id, provider: 'meta_ads', status: 'connected', external_account_id: 'act_demo_auditoria', external_account_name: 'Auditoria (demo)', last_synced_at: new Date().toISOString() })
+    .select('id')
+    .single()
+  if (metaConnErr) throw metaConnErr
+
+  const { data: formAsset, error: formAssetErr } = await supabase
+    .from('digital_assets')
+    .insert({ name: 'Formulário — Auditoria', client_id: clientId, type: 'google_forms', status: 'active' })
+    .select('id')
+    .single()
+  if (formAssetErr) throw formAssetErr
+  const { data: formConn, error: formConnErr } = await supabase
+    .from('digital_asset_connections')
+    .insert({ digital_asset_id: formAsset.id, provider: 'google_forms', status: 'connected', external_account_id: 'demo-form-auditoria', external_account_name: 'Formulário — Auditoria', last_synced_at: new Date().toISOString() })
+    .select('id')
+    .single()
+  if (formConnErr) throw formConnErr
+
+  // Projeto principal (sem teste) + projeto de teste A/B rodando há 40 dias.
+  const { data: mainProject, error: mainErr } = await supabase
+    .from('projects')
+    .insert({ title: 'Captação — Auditoria', client_id: clientId, status: 'active', platform: 'meta_ads', conversion_type: 'leads', test_type: 'nenhum', start_date: daysAgo(90) })
+    .select('id')
+    .single()
+  if (mainErr) throw mainErr
+  const { data: abProject, error: abErr } = await supabase
+    .from('projects')
+    .insert({ title: 'Teste A/B — Criativo (vídeo x estático)', client_id: clientId, status: 'active', platform: 'meta_ads', conversion_type: 'leads', test_type: 'anuncio', test_min_spend: 2000, start_date: daysAgo(40) })
+    .select('id')
+    .single()
+  if (abErr) throw abErr
+
+  // Volumes por dia (spend R$, impressões, cliques, conversões) por campanha.
+  const campaigns = [
+    {
+      id: 'demo-audit-prospeccao', name: 'Prospecção — Formulário', project: mainProject.id,
+      day: (age: number) => ({ spend: 1200, impressions: 16000, clicks: 320, conversions: age <= 2 ? 0 : 6 }),
+    },
+    {
+      id: 'demo-audit-remarketing', name: 'Remarketing — Carrossel', project: mainProject.id,
+      day: (age: number) => ({ spend: 1200, impressions: 16000, clicks: age <= 6 ? 160 : age <= 13 ? 240 : 352, conversions: 4 }),
+    },
+    { id: 'demo-audit-teste-a', name: 'Teste A — Vídeo', project: abProject.id, day: () => ({ spend: 600, impressions: 8000, clicks: 140, conversions: 3 }) },
+    { id: 'demo-audit-teste-b', name: 'Teste B — Estático', project: abProject.id, day: () => ({ spend: 600, impressions: 8000, clicks: 130, conversions: 3 }) },
+  ]
+  for (const c of campaigns) {
+    const { error } = await supabase
+      .from('project_campaign_links')
+      .insert({ project_id: c.project, connection_id: metaConn.id, external_campaign_id: c.id, external_campaign_name: c.name, last_known_status: 'ENABLED' })
+    if (error) throw error
+  }
+
+  const campaignRows: Record<string, unknown>[] = []
+  const clientRows: Record<string, unknown>[] = []
+  for (let age = span - 1; age >= 0; age--) {
+    const date = daysAgo(age)
+    const total = { spend: 0, impressions: 0, clicks: 0, conversions: 0 }
+    for (const c of campaigns) {
+      const v = c.day(age)
+      campaignRows.push({
+        connection_id: metaConn.id, external_campaign_id: c.id, external_campaign_name: c.name, client_id: clientId,
+        channel: 'meta_ads', snapshot_date: date, ...v, campaign_type: 'LEAD_GENERATION', campaign_status: 'ENABLED',
+      })
+      total.spend += v.spend
+      total.impressions += v.impressions
+      total.clicks += v.clicks
+      total.conversions += v.conversions
+    }
+    clientRows.push({ client_id: clientId, project_id: mainProject.id, snapshot_date: date, channel: 'meta_ads', ...total })
+  }
+  await insertInChunks(supabase, 'campaign_performance_snapshots', campaignRows)
+  await insertInChunks(supabase, 'performance_snapshots', clientRows)
+
+  // 15 leads parados em "Novo" (4 a 9 dias) + 10 já qualificados (sem dado pessoal).
+  const leadRows: Record<string, unknown>[] = []
+  for (let i = 0; i < 25; i++) {
+    const stale = i < 15
+    const submittedAt = new Date(todayMs - (stale ? 4 + (i % 6) : 1 + (i % 2)) * dayMs + 15 * 3_600_000).toISOString()
+    leadRows.push({ connection_id: formConn.id, external_response_id: `demo-audit-${i}`, client_id: clientId, submitted_at: submittedAt, status: stale ? 'novo' : 'qualificado' })
+  }
+  await insertInChunks(supabase, 'form_responses', leadRows)
+
+  await insertInChunks(supabase, 'smart_goals', [
+    { title: 'CPA abaixo de R$ 45', client_id: clientId, metric_type: 'cpa', target_value: 45, current_value: 0, status: 'on_track' },
+  ])
+
+  await insertInChunks(supabase, 'client_tasks', [
+    { title: 'Enviar o acesso ao domínio do site', client_id: clientId, project_id: null, category: 'Acessos', priority: 'high', due_date: daysAgo(6) },
+  ])
+
+  const { error: analysisErr } = await supabase.from('manager_analyses').insert({
+    client_id: clientId,
+    period_start: daysAgo(52),
+    period_end: daysAgo(46),
+    tipo: 'periodica',
+    status: 'publicada',
+    published_at: new Date(todayMs - 45 * dayMs + 12 * 3_600_000).toISOString(),
+    resumo: 'Semana de ajustes de público (análise de exemplo da conta de testes).',
+    diagnostico: 'Dados fictícios para a bateria de testes da C.A.S.S.I.E.',
+    otimizacoes_realizadas: 'Ajuste de públicos.',
+    proximos_passos: [],
+  })
+  if (analysisErr) throw analysisErr
+}
+
 async function handleRecreate(req: Request) {
   const auth = await requireAdminOrGestor(req)
   if (auth instanceof Response) return auth
@@ -1347,9 +1502,11 @@ async function handleRecreate(req: Request) {
   // nunca foi um cliente real, só uma conta de testes — seguro limpar).
   let lojaAuroraId: string | null
   let clinicaSorrisoId: string
+  let auditoriaId: string
   try {
     lojaAuroraId = await ensureLojaAuroraDemoFlag(supabase)
     clinicaSorrisoId = await ensureClinicaSorrisoShell(supabase)
+    auditoriaId = await ensureAuditoriaShell(supabase)
   } catch (err) {
     return dbErrorResponse('handleRecreate: garantir clientes demo', err as { message: string })
   }
@@ -1360,6 +1517,7 @@ async function handleRecreate(req: Request) {
   const today = new Date().toISOString().slice(0, 10)
   await seedClinicaSorriso(supabase, clinicaSorrisoId, today)
   if (lojaAuroraId) await seedLojaAurora(supabase, lojaAuroraId, today)
+  await seedAuditoria(supabase, auditoriaId, today)
 
   // Fase 58 — as metas são criadas no seed DEPOIS das vendas do mês; recalcula
   // agora (mesma função do pg_cron) pra demo já sair com o progresso real.
@@ -1375,7 +1533,7 @@ async function handleRecreate(req: Request) {
     return dbErrorResponse('handleRecreate: garantir login dos clientes demo', err as { message: string })
   }
 
-  return jsonResponse({ ok: true, clinicaSorrisoId, lojaAuroraId })
+  return jsonResponse({ ok: true, clinicaSorrisoId, lojaAuroraId, auditoriaId })
 }
 
 async function handleRemove(req: Request) {

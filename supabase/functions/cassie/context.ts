@@ -90,6 +90,12 @@ const METRICS: MetricDef[] = [
   { key: 'roas', label: 'ROAS', fmt: mult, volume: false, lowerIsBetter: false, goalMetric: 'roas' },
 ]
 
+/** Cada métrica do mês já formatada como vai no bloco do Analista (a bateria
+ * de testes confere se a resposta traz exatamente esse texto). */
+export function formatMonthKpis(k: MonthKpis): Record<string, string> {
+  return Object.fromEntries(METRICS.map((def) => [def.key, def.fmt(k[def.key] as number | null)]))
+}
+
 export interface GoalRow {
   title: string
   metric_type: string | null
@@ -196,6 +202,7 @@ export function buildFunnelBlock(k: MonthKpis, labels: LabelTotals | null): stri
   for (const [label, value, rateLabel, rate] of stages) {
     lines.push(`${label} | ${num(value)} | ${rateLabel ? `${rateLabel}: ${pct(rate)}` : '—'}`)
   }
+  lines.push(`Agendado → venda: ${pct(k.sales != null && agendados ? (k.sales / agendados) * 100 : null)}`)
   if (!labels) lines.push('Sem etiquetas semanais registradas no mês: qualificados e agendados indisponíveis.')
   return lines.join('\n')
 }
@@ -314,9 +321,12 @@ export function detectRisks(input: AuditInput): Risk[] {
   for (const d of input.campaignDays) byCampaign.set(d.campaign, [...(byCampaign.get(d.campaign) ?? []), d])
 
   for (const [campaign, days] of byCampaign) {
+    // Janelas contadas a partir do último dia com dado da campanha (a
+    // sincronização real costuma terminar ontem, não hoje).
+    const ref = days.reduce((max, d) => (d.date > max ? d.date : max), days[0].date)
     // 2. Conversões zeradas há 3 dias com gasto (sinal de pixel/conversão quebrada).
-    const last3 = sumWindow(days, 0, 2, today)
-    const before = sumWindow(days, 3, 16, today)
+    const last3 = sumWindow(days, 0, 2, ref)
+    const before = sumWindow(days, 3, 16, ref)
     if (last3.days >= 3 && last3.spend > 0 && last3.conversions === 0 && before.conversions > 0) {
       risks.push({
         severity: 'alta',
@@ -327,9 +337,9 @@ export function detectRisks(input: AuditInput): Risk[] {
     }
 
     // 3. Fadiga (por campanha): CTR caindo 2 semanas seguidas com investimento estável.
-    const w1 = sumWindow(days, 0, 6, today)
-    const w2 = sumWindow(days, 7, 13, today)
-    const w3 = sumWindow(days, 14, 20, today)
+    const w1 = sumWindow(days, 0, 6, ref)
+    const w2 = sumWindow(days, 7, 13, ref)
+    const w3 = sumWindow(days, 14, 20, ref)
     const ctr = (w: typeof w1) => (w.impressions > 0 ? (w.clicks / w.impressions) * 100 : null)
     const [c1, c2, c3] = [ctr(w1), ctr(w2), ctr(w3)]
     if (
