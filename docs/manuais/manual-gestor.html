@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Manual do Gestor — Aplicativo Ametista Conversões</title>
+<link rel="stylesheet" href="manual-base.css"></head>
+<body>
+
+<section class="cover">
+  <img src="LOGO" alt="Ametista Conversões">
+  <div class="tag">Manual do Gestor · uso interno</div>
+  <h1>Portal do Gestor<br>Ametista Conversões</h1>
+  <p>Como cadastrar clientes, conectar as contas, rodar os workflows e manter as rotinas que o contrato exige.</p>
+  <div class="foot">ametistaconversoes.app · Versão de novembro de 2026 · Não enviar a clientes</div>
+</section>
+
+<h2><span class="n">1</span>Acesso e papéis</h2>
+<p>Entre por <b>ametistaconversoes.app</b> → <b>Entrar</b>. O app abre no Portal do Gestor de acordo com o seu papel:</p>
+<ul>
+  <li><b>Admin</b>: acesso total, inclusive configurações globais, apagar clientes e editar workflows.</li>
+  <li><b>Gestor</b>: operação do dia a dia (clientes, tarefas, metas, ativos, incidentes, workflows).</li>
+</ul>
+<div class="box req"><div class="t">Segurança</div>
+  Não compartilhe o seu login. Se outra pessoa passar a operar o app, crie um acesso próprio para ela. O cliente nunca vê o Portal do Gestor, as observações internas nem as chaves das integrações.
+</div>
+
+<h2><span class="n">2</span>Cliente novo — passo a passo</h2>
+<ol>
+  <li><b>Clientes</b> → cadastrar o cliente com plano, mensalidade, <b>ticket médio</b> e <b>leads para fechar 1 venda</b> (a ficha usa isso no funil e no faturamento).</li>
+  <li>Na ficha do cliente, card de acesso → digite o e-mail do cliente → ele recebe o convite para criar a senha.</li>
+  <li><b>Ativos Digitais</b> → cadastrar as contas e <b>Conectar integração</b> (Google Ads, Meta Ads, Google Forms).</li>
+  <li>Cadastrar o ativo <b>Formulário do site (WordPress/Elementor)</b> → <b>Copiar URL</b> → colar no Webhook do formulário do Elementor (com "Dados avançados" ligado) → <b>Enviar lead de teste</b>.</li>
+  <li><b>Workflows</b> → aplicar os Workflows de Atividades (da agência) e os Workflows do Cliente (tarefas do cliente).</li>
+  <li><b>Metas SMART</b> → escolher o cliente → <b>Montar funil</b> e criar as metas do mês.</li>
+  <li>Vincular as campanhas ao projeto do cliente para as métricas aparecerem no dashboard dele.</li>
+</ol>
+<div class="box imp"><div class="t">Importante</div>
+  Sem <b>ticket médio</b> na ficha, o faturamento e o ROAS do cliente ficam em branco, mesmo com as vendas informadas.
+</div>
+<div class="box req"><div class="t">Webhook do formulário</div>
+  A URL do webhook leva a chave do cliente: <b>não envie para ninguém</b> além de colar no Elementor. Se vazar, use <b>Gerar nova chave</b> e cole a URL nova no site (a antiga para de funcionar na hora).
+</div>
+
+<h2 class="pb"><span class="n">3</span>Rotinas obrigatórias <span class="badge">contrato</span></h2>
+<table>
+  <tr><th>Frequência</th><th>O que fazer</th><th>Onde</th></tr>
+  <tr><td>2x por semana</td><td>Revisar as campanhas: públicos, palavras-chave, posicionamentos.</td><td>Atividades / contas de anúncio</td></tr>
+  <tr><td>Toda sexta</td><td>Conferir se o cliente registrou as etiquetas da semana. Se não, lembrar.</td><td>Ficha do cliente → <b>Etiquetas do WhatsApp</b></td></tr>
+  <tr><td>Conforme o plano</td><td>Publicar o <b>relatório</b> (Análise do gestor): mensal no Validação, quinzenal no Escala, semanal no Dominação.</td><td>Ficha do cliente → <b>Nova análise</b></td></tr>
+  <tr><td>Quando quiser</td><td>O status de cada lead é opcional para o cliente. A meta "Leads Qualificados" vem das etiquetas da semana (Qualificado + Agendado + Venda); sem etiquetas no mês, conta os leads marcados.</td><td>Ficha do cliente / <b>Metas SMART</b></td></tr>
+  <tr><td>Fim do mês</td><td>Conferir se o cliente informou as Vendas do mês antes do relatório mensal.</td><td>Ficha do cliente → Performance</td></tr>
+  <tr><td>Até 1 dia útil</td><td>Atender pedido de <b>Pausa de Emergência</b>.</td><td><b>Incidentes e Alertas</b></td></tr>
+  <tr><td>Sempre</td><td>Responder comentários e acompanhar alertas (lead novo, métricas fora do limite, campanha pausada).</td><td>Comentários / Incidentes e Alertas</td></tr>
+</table>
+<div class="box req"><div class="t">Conteúdo mínimo do relatório (contrato 4.2-VI)</div>
+  Investimento, impressões, cliques, CTR, CPC, leads, custo por lead, vendas informadas pelo cliente, CPA e ROAS (quando houver vendas), <b>otimizações do período e próximos passos</b>.
+</div>
+<div class="box imp"><div class="t">Aprovações</div>
+  Envie anúncios e materiais pela aba <b>Arquivos</b> → Aprovações. Regra: 48h úteis sem resposta = aprovado. Material com <b>preço, oferta ou promoção</b> precisa de aprovação expressa — marque a caixinha ao enviar.
+</div>
+
+<h2><span class="n">4</span>O que tem em cada menu</h2>
+<table>
+  <tr><th>Menu</th><th>Para que serve</th></tr>
+  <tr><td>Dashboard Executivo</td><td>Visão da agência: MRR, clientes ativos e em risco, incidentes, produtividade.</td></tr>
+  <tr><td>Clientes</td><td>Ficha completa: contato, plano, Health Score, performance, etiquetas do WhatsApp, projetos, análises do gestor e observações internas.</td></tr>
+  <tr><td>Kanban</td><td>Tarefas da operação em colunas; arraste para mudar o status.</td></tr>
+  <tr><td>Metas SMART</td><td>Metas por cliente e o <b>Montar funil</b>. Metas de anúncio atualizam sozinhas a cada hora.</td></tr>
+  <tr><td>Atividades</td><td>Checklists dos workflows aplicados. O ícone <b>?</b> ao lado da tarefa mostra o "como fazer".</td></tr>
+  <tr><td>Tarefas do Cliente</td><td>O que cada cliente precisa fazer, com status e prazo.</td></tr>
+  <tr><td>Ativos Digitais</td><td>Contas, pixels, domínios, formulários e as integrações (aba Integrações).</td></tr>
+  <tr><td>Workflows</td><td>Modelos de atividades e de tarefas do cliente; aplicar a um ou mais clientes.</td></tr>
+  <tr><td>Catálogo</td><td>Criativos, segmentações e textos aprovados por cliente.</td></tr>
+  <tr><td>Incidentes e Alertas</td><td>Problemas, pedidos de pausa e alertas automáticos, por severidade.</td></tr>
+  <tr><td>Públicos-Alvo</td><td>Síntese das respostas dos formulários: perfil do público e textos persuasivos.</td></tr>
+  <tr><td>Comentários · Reuniões · Arquivos</td><td>Os mesmos do Portal do Cliente, de todos os clientes.</td></tr>
+  <tr><td>Cassie IA</td><td>A assistente com os dados de cada cliente, para análises rápidas.</td></tr>
+  <tr><td>Timeline</td><td>Histórico do que aconteceu na operação.</td></tr>
+</table>
+
+<h2><span class="n">5</span>Metas SMART</h2>
+<ul>
+  <li><b>Automáticas</b> (investimento, cliques, leads, CPA, CPC, CTR, CPM, conversão, vendas, faturamento, ROAS): o valor atual do mês corrente atualiza sozinho a cada hora.</li>
+  <li><b>CPA, CPC e CPM</b>: menor é melhor — a barra enche quando o valor fica no alvo ou abaixo.</li>
+  <li><b>Outro</b>: meta livre; escolha a unidade (Contagem, Porcentagem ou Dinheiro) e atualize o valor à mão.</li>
+  <li><b>Montar funil</b>: a partir do orçamento ou da meta de vendas, calcula as metas de cada etapa. O ticket médio e os leads para fechar vão para a ficha do cliente.</li>
+</ul>
+<div class="box tip"><div class="t">Dica</div>
+  As metas de anúncio só atualizam para clientes com campanhas vinculadas ao projeto. Sem vínculo, o valor fica como está.
+</div>
+
+<h2><span class="n">6</span>Cuidados importantes</h2>
+<div class="grid2">
+  <div class="card"><h3>Teste só em cliente de teste</h3><p>Use a sua conta ou os clientes demo (Clínica Sorriso e Loja Aurora). Nunca teste em cliente real.</p></div>
+  <div class="card"><h3>Google Ads pela MCC</h3><p>Ao vincular o GA4, escolha a conta do cliente, <b>nunca a MCC inteira</b> — senão o GA4 liga a todas as contas.</p></div>
+  <div class="card"><h3>Pixel em dobro</h3><p>O Pixel do Meta fica só no Tag Manager. Desative plugins de Pixel no WordPress do cliente.</p></div>
+  <div class="card"><h3>Dados demo</h3><p>"Recriar" os dados demo troca o id dos clientes demo: links salvos antigos param de abrir.</p></div>
+</div>
+<div class="box ok"><div class="t">Checklist do cliente novo</div>
+  <ul class="check">
+    <li>Ficha com plano, ticket médio e leads para fechar 1 venda</li>
+    <li>Convite de acesso enviado e aceito</li>
+    <li>Google Ads / Meta Ads / formulários conectados</li>
+    <li>Formulário do site com webhook e lead de teste OK</li>
+    <li>Workflows de Atividades e do Cliente aplicados</li>
+    <li>Funil e metas do mês montados</li>
+    <li>Dia do relatório combinado e registrado no Plano de 90 dias</li>
+  </ul>
+</div>
+
+</body></html>
