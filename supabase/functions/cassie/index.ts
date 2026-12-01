@@ -52,8 +52,10 @@
 //   Cassie nunca salva nem publica nada aqui, só sugere.
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
+import { sanitizeOpenAnswers, usageCost, type ModelConfig, type OpenAIUsage } from './openai-usage.ts'
 
-const OPENAI_MODEL = 'gpt-5-mini' // linha "mini", mais barata — trocar aqui se quiser subir de modelo depois
+// Fase 64: o modelo de cada modo/uso vem da tabela `cassie_model_config`
+// (migration-111) — nenhum nome de modelo fica escrito aqui.
 const HISTORY_LIMIT = 20 // últimas mensagens incluídas como contexto, pra não deixar a conversa cara conforme cresce
 
 // Restrito a uma lista de domínios conhecidos — antes era '*' (qualquer
@@ -455,8 +457,11 @@ async function buildClientContext(supabase: SupabaseClient, client: ClientContex
   return lines.join('\n')
 }
 
-function extractReplyText(data: { output?: Array<{ type: string; role?: string; content?: Array<{ type: string; text?: string }> }> }): string {
-  const messages = (data.output ?? []).filter((item) => item.type === 'message' && item.role === 'assistant')
+type ResponseOutputItem = { type: string; role?: string; content?: Array<{ type: string; text?: string }> }
+
+function extractReplyText(data: Record<string, unknown>): string {
+  const output = (data.output ?? []) as ResponseOutputItem[]
+  const messages = output.filter((item) => item.type === 'message' && item.role === 'assistant')
   const parts: string[] = []
   for (const message of messages) {
     for (const block of message.content ?? []) {
@@ -464,6 +469,83 @@ function extractReplyText(data: { output?: Array<{ type: string; role?: string; 
     }
   }
   return parts.join('\n').trim()
+}
+
+type ModelConfigKey = CassieMode | 'persuasive_copy' | 'analysis_draft'
+
+const MODEL_CONFIG_TTL_MS = 60_000
+let modelConfigCache: { at: number; rows: Map<string, ModelConfig> } | null = null
+
+/** Config do modo (`cassie_model_config`), com cache de 1 min por instância
+ * — mudar o modelo na tabela vale em até 1 minuto, sem novo deploy. */
+async function getModelConfig(supabase: SupabaseClient, key: ModelConfigKey): Promise<ModelConfig | null> {
+  if (!modelConfigCache || Date.now() - modelConfigCache.at > MODEL_CONFIG_TTL_MS) {
+    const { data, error } = await supabase
+      .from('cassie_model_config')
+      .select('key, model, reasoning_effort, input_price_usd, cached_input_price_usd, output_price_usd')
+    if (error) {
+      await logServerError('cassie', 'getModelConfig', error)
+      return modelConfigCache?.rows.get(key) ?? null
+    }
+    modelConfigCache = { at: Date.now(), rows: new Map((data ?? []).map((row) => [row.key as string, row as ModelConfig])) }
+  }
+  return modelConfigCache.rows.get(key) ?? null
+}
+
+interface OpenAICallParams {
+  supabase: SupabaseClient
+  configKey: ModelConfigKey
+  route: string
+  mode: CassieMode | null
+  clientId: string | null
+  userId: string
+  openaiKey: string
+  /** instructions, input, text… (sem model/reasoning — vêm da config). */
+  payload: Record<string, unknown>
+}
+
+/** Única chamada à OpenAI da função: aplica modelo + raciocínio da config e
+ * grava `cassie_usage_log` (modo, modelo, tokens, custo estimado, tempo).
+ * O log nunca derruba a resposta. */
+async function callOpenAI(params: OpenAICallParams): Promise<{ ok: boolean; body: Record<string, unknown> }> {
+  const config = await getModelConfig(params.supabase, params.configKey)
+  if (!config) {
+    await logServerError('cassie', `callOpenAI: sem cassie_model_config para "${params.configKey}"`, null)
+    return { ok: false, body: { error: 'config ausente' } }
+  }
+
+  const started = Date.now()
+  const res = await fetch('https://api.openai.com/v1/responses', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${params.openaiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ...params.payload,
+      model: config.model,
+      ...(config.reasoning_effort ? { reasoning: { effort: config.reasoning_effort } } : {}),
+    }),
+  })
+  const body = (await res.json()) as Record<string, unknown>
+  const durationMs = Date.now() - started
+  const usage = usageCost(body.usage as OpenAIUsage | undefined, config)
+
+  const { error: logError } = await params.supabase.from('cassie_usage_log').insert({
+    route: params.route,
+    mode: params.mode,
+    client_id: params.clientId,
+    user_id: params.userId,
+    model: config.model,
+    reasoning_effort: config.reasoning_effort,
+    input_tokens: usage.inputTokens,
+    cached_input_tokens: usage.cachedInputTokens,
+    output_tokens: usage.outputTokens,
+    reasoning_tokens: usage.reasoningTokens,
+    cost_usd: usage.costUsd,
+    duration_ms: durationMs,
+    ok: res.ok,
+  })
+  if (logError) await logServerError('cassie', 'callOpenAI: gravar cassie_usage_log', logError)
+
+  return { ok: res.ok, body }
 }
 
 async function handleChat(req: Request) {
@@ -514,10 +596,16 @@ async function handleChat(req: Request) {
 
   const [contextText, { data: history, error: historyError }] = await Promise.all([
     buildClientContext(supabase, client, targetClientId),
+    // Fase 64: histórico só deste cliente e deste modo — antes era só por
+    // usuário, e o gestor que conversava sobre o cliente A levava essas
+    // mensagens pro prompt do cliente B (e o Assistente via números que
+    // vieram do Analista).
     supabase
       .from('cassie_messages')
       .select('role, content')
       .eq('conversation_owner_id', auth.userId)
+      .eq('client_id', targetClientId)
+      .eq('mode', mode)
       .order('created_at', { ascending: false })
       .limit(HISTORY_LIMIT),
   ])
@@ -530,20 +618,20 @@ async function handleChat(req: Request) {
     .insert({ client_id: targetClientId, conversation_owner_id: auth.userId, role: 'user', content: message, mode })
   if (insertUserError) return dbErrorResponse('handleChat: inserir mensagem do usuário', insertUserError)
 
-  const openaiRes = await fetch('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${openaiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: OPENAI_MODEL,
+  const { ok: openaiOk, body: openaiBody } = await callOpenAI({
+    supabase,
+    configKey: mode,
+    route: 'chat',
+    mode,
+    clientId: targetClientId,
+    userId: auth.userId,
+    openaiKey,
+    payload: {
       instructions: `${SYSTEM_PROMPT_BASE}\n\n${MODE_INSTRUCTIONS[mode]}\n\n--- Dados do cliente ---\n${contextText}`,
       input: [...orderedHistory.map((m) => ({ role: m.role, content: m.content })), { role: 'user', content: message }],
-    }),
+    },
   })
-  const openaiBody = await openaiRes.json()
-  if (!openaiRes.ok) {
+  if (!openaiOk) {
     return openaiErrorResponse('handleChat', openaiBody)
   }
 
@@ -681,7 +769,10 @@ async function handlePersuasiveCopy(req: Request) {
     return jsonResponse({ error: 'Esse cliente não tem nenhum Google Forms conectado.' }, 400)
   }
 
-  const answers = await fetchOpenTextAnswers(supabase, body.client_id, connectionIds)
+  // Fase 64 — Adendo: nada de nome, telefone, e-mail ou dado de saúde de
+  // lead vai pra IA (perguntas desses temas saem; contato no texto vira
+  // "[removido]").
+  const answers = sanitizeOpenAnswers(await fetchOpenTextAnswers(supabase, body.client_id, connectionIds))
   if (answers.length === 0) {
     return jsonResponse(
       { error: 'Nenhuma resposta aberta sincronizada ainda pra esse cliente. Sincronize um Google Forms em "Integrações" primeiro.' },
@@ -717,20 +808,20 @@ async function handlePersuasiveCopy(req: Request) {
 
   const answersText = answers.map((a) => `Pergunta: "${a.title}"\nResposta: ${a.answerText}`).join('\n\n')
 
-  const openaiRes = await fetch('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${openaiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: OPENAI_MODEL,
+  const { ok: openaiOk, body: openaiBody } = await callOpenAI({
+    supabase,
+    configKey: 'persuasive_copy',
+    route: 'persuasive-copy',
+    mode: null,
+    clientId: body.client_id,
+    userId: auth.userId,
+    openaiKey,
+    payload: {
       instructions: `${PERSUASIVE_COPY_SYSTEM_PROMPT_BASE}\n\n--- Respostas abertas do público ---\n${answersText}`,
       input: [...orderedHistory.map((m) => ({ role: m.role, content: m.content })), { role: 'user', content: message }],
-    }),
+    },
   })
-  const openaiBody = await openaiRes.json()
-  if (!openaiRes.ok) {
+  if (!openaiOk) {
     return openaiErrorResponse('handlePersuasiveCopy', openaiBody)
   }
 
@@ -841,21 +932,21 @@ ${keyDescriptions}
 --- Dados do cliente ---
 ${contextText}`
 
-  const openaiRes = await fetch('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${openaiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: OPENAI_MODEL,
+  const { ok: openaiOk, body: openaiBody } = await callOpenAI({
+    supabase,
+    configKey: 'analysis_draft',
+    route: 'suggest-analysis-draft',
+    mode: null,
+    clientId: body.client_id,
+    userId: auth.userId,
+    openaiKey,
+    payload: {
       instructions,
       input: [{ role: 'user', content: 'Gere o rascunho agora, seguindo exatamente o formato JSON pedido.' }],
       text: { format: { type: 'json_object' } },
-    }),
+    },
   })
-  const openaiBody = await openaiRes.json()
-  if (!openaiRes.ok) {
+  if (!openaiOk) {
     return openaiErrorResponse('handleSuggestAnalysisDraft', openaiBody)
   }
 

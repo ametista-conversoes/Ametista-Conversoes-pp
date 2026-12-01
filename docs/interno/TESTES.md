@@ -39,3 +39,7 @@
 ## 63. Aba Leads com volume (testar com cliente real)
 - [ ] **Leads em volume (Fase 63)**: quando um cliente real passar de ~100 leads/mês, conferir na aba Leads: seletor de mês, paginação de 50, filtros de status/origem, marcar vários de uma vez, e o aviso "Passou de 15 min" só no dia do lead. Conferir também se a meta "Leads Qualificados" bate com a soma de Qualificado + Agendado + Venda das Etiquetas da semana do mês.
 - [ ] **Contagens fora da aba Leads acima de 1.000 leads**: sugestões das Metas SMART e relatório ainda leem as linhas uma a uma (corte silencioso em 1.000 pelo Supabase). Trocar por contagem no banco quando um cliente chegar perto disso.
+
+## 64. C.A.S.S.I.E. — modelo por modo
+- [X] Parte 2 ao vivo: os 4 modos respondem com o modelo de `cassie_model_config` e gravam `cassie_usage_log` (fase64-cassie-config.spec.ts).
+- [ ] Conferir na tela: "Sugerir rascunho" da Análise do Gestor e "Comunicação Persuasiva" continuam funcionando com o modelo novo (não testados ao vivo nesta parte).
