@@ -1,0 +1,30 @@
+{
+  "assistente": {
+    "model": "gpt-6-luna",
+    "reasoning_effort": "low",
+    "input_price_usd": 0.1,
+    "cached_input_price_usd": 0.01,
+    "output_price_usd": 0.5
+  },
+  "analista": {
+    "model": "gpt-6-luna",
+    "reasoning_effort": "low",
+    "input_price_usd": 0.1,
+    "cached_input_price_usd": 0.01,
+    "output_price_usd": 0.5
+  },
+  "consultora": {
+    "model": "gpt-6-luna",
+    "reasoning_effort": "medium",
+    "input_price_usd": 0.1,
+    "cached_input_price_usd": 0.01,
+    "output_price_usd": 0.5
+  },
+  "auditora": {
+    "model": "gpt-6-luna",
+    "reasoning_effort": "high",
+    "input_price_usd": 0.1,
+    "cached_input_price_usd": 0.01,
+    "output_price_usd": 0.5
+  }
+}

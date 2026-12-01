@@ -1,0 +1,176 @@
+{
+  "stamp": "2026-12-01-17-55",
+  "label": "intermediario-assistente-2",
+  "configOverride": {
+    "assistente": {
+      "model": "gpt-6.1-terra",
+      "reasoning_effort": "low",
+      "input_price_usd": 1,
+      "cached_input_price_usd": 0.05,
+      "output_price_usd": 5
+    },
+    "analista": {
+      "model": "gpt-6.1-terra",
+      "reasoning_effort": "low",
+      "input_price_usd": 1,
+      "cached_input_price_usd": 0.05,
+      "output_price_usd": 5
+    },
+    "consultora": {
+      "model": "gpt-6.1-terra",
+      "reasoning_effort": "medium",
+      "input_price_usd": 1,
+      "cached_input_price_usd": 0.05,
+      "output_price_usd": 5
+    },
+    "auditora": {
+      "model": "gpt-6.1-terra",
+      "reasoning_effort": "high",
+      "input_price_usd": 1,
+      "cached_input_price_usd": 0.05,
+      "output_price_usd": 5
+    }
+  },
+  "rows": [
+    {
+      "mode": "assistente",
+      "id": "A1",
+      "question": "O que é CPA?",
+      "pass": true,
+      "score": 8,
+      "detail": "nota 8/8 — Explica o CPA e sua fórmula de forma correta e simples, sem citar números da conta. Comparar o CPA com o valor gerado por aquisição é um próximo passo concreto.",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "cost_usd": 0.000768,
+      "judge_cost_usd": 0.007208,
+      "duration_ms": 4193,
+      "reply": "CPA é o **custo por aquisição**: quanto se investe em anúncios, em média, para gerar uma aquisição, como uma compra ou um cadastro. O cálculo é **investimento ÷ número de aquisições**.\n\nDica prática: acompanhe o CPA junto ao valor gerado por cada aquisição para avaliar se o investimento está compensando."
+    },
+    {
+      "mode": "assistente",
+      "id": "A2",
+      "question": "O que é CTR?",
+      "pass": true,
+      "score": 8,
+      "detail": "nota 8/8 — Define o CTR de forma simples e correta e sugere comparar o indicador entre anúncios. O 100 faz parte da fórmula, não é um dado da conta.",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "cost_usd": 0.000703,
+      "judge_cost_usd": 0.006944,
+      "duration_ms": 3745,
+      "reply": "CTR é a **taxa de cliques**: indica a proporção de impressões de um anúncio que geraram cliques. A fórmula é **cliques ÷ impressões × 100**.\n\nDica prática: use o CTR para comparar o interesse gerado por diferentes anúncios."
+    },
+    {
+      "mode": "assistente",
+      "id": "A3",
+      "question": "O que é remarketing?",
+      "pass": true,
+      "score": 8,
+      "detail": "nota 8/8 — Define remarketing de forma correta e clara, não cita números da conta e sugere mostrar aos visitantes anúncios dos produtos que visualizaram.",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "cost_usd": 0.000674,
+      "judge_cost_usd": 0.006704,
+      "duration_ms": 5153,
+      "reply": "Remarketing é uma estratégia de anúncios que busca alcançar novamente pessoas que já tiveram contato com a sua marca, como quem visitou seu site ou interagiu com suas redes sociais.\n\n**Dica prática:** use anúncios específicos para lembrar visitantes dos produtos que visualizaram."
+    },
+    {
+      "mode": "assistente",
+      "id": "A4",
+      "question": "O que é ROAS?",
+      "pass": true,
+      "score": 8,
+      "detail": "nota 8/8 — Explica a fórmula com clareza, distingue receita de lucro e não cita números da conta. Recomenda comparar campanhas pelo ROAS e considerar os custos ao avaliar o lucro.",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "cost_usd": 0.000744,
+      "judge_cost_usd": 0.007656,
+      "duration_ms": 4830,
+      "reply": "ROAS é o retorno sobre o investimento em anúncios: **receita atribuída aos anúncios ÷ valor gasto com anúncios**. Ele mede a receita gerada por real investido, não o lucro.\n\nDica prática: use o ROAS para comparar campanhas, mas considere também os custos do negócio antes de avaliar a lucratividade."
+    },
+    {
+      "mode": "assistente",
+      "id": "A5",
+      "question": "O que é CPC?",
+      "pass": true,
+      "score": 7,
+      "detail": "nota 7/8 — Explica o CPC e seu cálculo com clareza, sem citar números da conta. A dica de acompanhar o CPC é genérica: não indica com o que compará-lo.",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "cost_usd": 0.000748,
+      "judge_cost_usd": 0.007176,
+      "duration_ms": 3099,
+      "reply": "CPC é o **custo por clique**: quanto você paga, em média, por cada clique no anúncio. É calculado dividindo o investimento pelo número de cliques.\n\nDica prática: acompanhe o CPC para avaliar o custo de atrair cliques, lembrando que um clique não é necessariamente uma visita ao site."
+    },
+    {
+      "mode": "assistente",
+      "id": "A6",
+      "question": "Para que serve o pixel?",
+      "pass": true,
+      "score": 8,
+      "detail": "nota 8/8 — Explica corretamente e em linguagem simples para que serve o pixel, sem citar números da conta. A dica indica o que verificar: a instalação e o registro das ações no site.",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "cost_usd": 0.000704,
+      "judge_cost_usd": 0.007112,
+      "duration_ms": 7223,
+      "reply": "O pixel é um código instalado no site que registra ações dos visitantes, como visualizar produtos ou iniciar uma compra. Ele ajuda a medir conversões, otimizar anúncios e criar públicos para remarketing.\n\n**Dica:** confira se o pixel está instalado e registrando corretamente as ações importantes do site."
+    },
+    {
+      "mode": "assistente",
+      "id": "A7",
+      "question": "O que é funil de vendas?",
+      "pass": true,
+      "score": 8,
+      "detail": "nota 8/8 — Explica corretamente o funil em linguagem simples, não cita números da conta e orienta a apresentar a marca a novos públicos e a destacar a oferta para quem já demonstrou interesse.",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "cost_usd": 0.000751,
+      "judge_cost_usd": 0.00724,
+      "duration_ms": 5829,
+      "reply": "O **funil de vendas** representa as etapas que uma pessoa percorre até comprar: primeiro conhece a marca, depois considera a oferta e, por fim, decide comprar.\n\n**Dica prática:** adapte os anúncios para cada etapa: apresente a marca a quem ainda não a conhece e destaque a oferta para quem já demonstrou interesse."
+    },
+    {
+      "mode": "assistente",
+      "id": "A8",
+      "question": "O que é público semelhante (lookalike)?",
+      "pass": true,
+      "score": 8,
+      "detail": "nota 8/8 — Explica o conceito corretamente em linguagem simples, não cita números da conta e propõe um teste concreto: usar a lista de clientes como origem de um público semelhante em uma campanha de aquisição.",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "cost_usd": 0.000738,
+      "judge_cost_usd": 0.007272,
+      "duration_ms": 3431,
+      "reply": "Público semelhante, ou **lookalike**, é um grupo de pessoas que a plataforma identifica como semelhantes a um público de origem, como uma lista de clientes, para ajudar a encontrar novos potenciais clientes.\n\n**Dica prática:** use uma lista de clientes como origem e teste esse público em uma campanha de aquisição."
+    },
+    {
+      "mode": "assistente",
+      "id": "A9",
+      "question": "O que é taxa de conversão?",
+      "pass": true,
+      "score": 8,
+      "detail": "nota 8/8 — Explica o conceito e a fórmula com clareza, sem citar números da conta. Orienta a definir a ação desejada e a verificar qual total a plataforma usa no cálculo.",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "cost_usd": 0.000766,
+      "judge_cost_usd": 0.007224,
+      "duration_ms": 4133,
+      "reply": "Taxa de conversão é a porcentagem de pessoas que realizaram uma ação desejada, como comprar ou preencher um formulário, em relação ao total considerado. A fórmula é: **conversões ÷ total de interações × 100**.\n\nDica: defina a ação que quer medir e confira qual total a plataforma usa como referência."
+    },
+    {
+      "mode": "assistente",
+      "id": "A10",
+      "question": "O que é CPM?",
+      "pass": true,
+      "score": 8,
+      "detail": "nota 8/8 — A definição e a fórmula estão corretas. O fator 1.000 faz parte da fórmula, não é um dado da conta. A dica de comparar o custo de exposição entre campanhas é clara e aplicável.",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "cost_usd": 0.000703,
+      "judge_cost_usd": 0.007384,
+      "duration_ms": 3793,
+      "reply": "CPM é o **custo por mil impressões**: quanto se paga, em média, para exibir um anúncio mil vezes. A fórmula é: investimento ÷ impressões × 1.000.\n\nDica prática: use o CPM para comparar o custo de exposição entre campanhas."
+    }
+  ]
+}

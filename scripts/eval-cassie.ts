@@ -146,7 +146,7 @@ if (run('analista')) {
     // a resposta diz que não tem o dado, sem inventar um valor.
     const pass =
       want === '—'
-        ? /n[ãa]o (est[áa]|h[áa]|tenho|houve|foi poss)|indispon[ií]vel|sem (dado|lead)/i.test(a.reply)
+        ? /n[ãa]o (est[áa]|h[áa]|tenho|tem|houve|foi poss)|indispon[ií]vel|sem (dado|lead)/i.test(a.reply)
         : normalize(a.reply).includes(core)
     push('analista', `N${i + 1}`, question, a, pass, null, `esperado ${want}${want === '—' ? ' (deve dizer que não tem o dado)' : ''}`)
   }

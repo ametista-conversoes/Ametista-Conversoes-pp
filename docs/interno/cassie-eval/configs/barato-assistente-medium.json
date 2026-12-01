@@ -1,0 +1,9 @@
+{
+  "assistente": {
+    "model": "gpt-6-luna",
+    "reasoning_effort": "medium",
+    "input_price_usd": 0.1,
+    "cached_input_price_usd": 0.01,
+    "output_price_usd": 0.5
+  }
+}

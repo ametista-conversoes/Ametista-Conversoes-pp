@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "eval:cassie": "node --experimental-strip-types --no-warnings scripts/eval-cassie.ts"
+    "eval:cassie": "node --experimental-strip-types --no-warnings scripts/eval-cassie.ts",
+    "eval:cassie:comparar": "node --experimental-strip-types --no-warnings scripts/compare-cassie-evals.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

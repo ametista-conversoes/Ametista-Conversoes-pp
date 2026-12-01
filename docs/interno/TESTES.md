@@ -54,3 +54,10 @@
 - [ ] **Conversa antiga**: se a Cassie disser "corrijo minha resposta anterior", é histórico do contexto velho — confirmar que some depois de algumas perguntas novas.
 - [X] Parte 4: `npm run eval:cassie` — rodada `ajuste-1` (01/12) com os 4 modos aprovados; relatório em `docs/interno/cassie-eval/`.
 - [ ] Conferir na tela o cliente demo novo **"Auditoria (demo)"** (aparece em Clientes com selo Demonstração; entra na contagem de clientes ativos do Dashboard Executivo).
+
+## 64c. Para você testar (C.A.S.S.I.E., Partes 4 e 5)
+- [ ] **Rodar você mesmo** `npm run eval:cassie` (recria a demo; ~5 min; ~US$ 0,20) e abrir o `report.md` da pasta nova em `docs/interno/cassie-eval/` — conferir se as respostas te convencem, não só a nota.
+- [ ] **Auditora na tela**: como admin, Clientes → "Auditoria (demo)" → Cassie IA → modo Auditora → "quais são os riscos agora?" — devem aparecer os 8 problemas, do mais grave ao menos grave, sem risco inventado.
+- [ ] **Consultora com o modelo barato** (depois de aplicar a recomendação): fazer 3 perguntas de gargalo na Loja Aurora e julgar se as ações são boas o bastante para o plano Dominação (o modelo mais forte escreve ações melhores — nota 7,8 contra 6,3).
+- [ ] **Consultora × promessa da proposta**: perguntar "onde devo investir mais no funil?" e ver se a resposta cumpre a frase da proposta; se não, ajustar o texto da proposta.
+- [ ] **Analista**: perguntar a receita ou o ROAS de um mês sem vendas informadas — deve dizer que falta informar as vendas, sem inventar.
