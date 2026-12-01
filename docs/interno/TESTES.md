@@ -43,3 +43,5 @@
 ## 64. C.A.S.S.I.E. — modelo por modo
 - [X] Parte 2 ao vivo: os 4 modos respondem com o modelo de `cassie_model_config` e gravam `cassie_usage_log` (fase64-cassie-config.spec.ts).
 - [ ] Conferir na tela: "Sugerir rascunho" da Análise do Gestor e "Comunicação Persuasiva" continuam funcionando com o modelo novo (não testados ao vivo nesta parte).
+- [X] Parte 3 ao vivo (fase64-cassie-modos.spec.ts): Assistente não cita número da conta; Analista devolve o investimento exato do mês (R$ 79.973,41, igual ao relatório mensal); Consultora no formato Gargalo/Evidência/Ações; Auditora só com os riscos detectados.
+- [ ] Dados demo estão parados em outubro (novembro e dezembro zerados): "Recriar" a demo antes da bateria da Parte 4.

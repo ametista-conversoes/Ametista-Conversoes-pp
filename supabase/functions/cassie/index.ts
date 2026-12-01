@@ -53,6 +53,21 @@
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { sanitizeOpenAnswers, usageCost, type ModelConfig, type OpenAIUsage } from './openai-usage.ts'
+import {
+  buildAbBlock,
+  buildAnalystBlock,
+  buildFunnelBlock,
+  buildRiskBlock,
+  detectRisks,
+  monthKpis,
+  type AbTest,
+  type AbVariant,
+  type AuditInput,
+  type GoalRow,
+  type LabelTotals,
+  type MonthKpis,
+  type MonthTotals,
+} from './context.ts'
 
 // Fase 64: o modelo de cada modo/uso vem da tabela `cassie_model_config`
 // (migration-111) — nenhum nome de modelo fica escrito aqui.
@@ -202,19 +217,35 @@ const OUT_OF_SCOPE_REPLY = 'Isso foge do que posso te ajudar por aqui — vou en
 
 const SYSTEM_PROMPT_BASE = `Você é a Cassie, a assistente de IA da Ametista Conversões, uma agência de marketing de performance.
 Responda sempre em português do Brasil, de forma clara e direta.
-Use só os dados do resumo fornecido abaixo — não invente números; se não tiver o dado, diga que não tem essa informação.
-Não fale sobre outros clientes da agência que não o descrito no resumo abaixo.
+Use só os dados do bloco fornecido abaixo — não invente números; se não tiver o dado, diga que não tem essa informação.
+Não fale sobre outros clientes da agência que não o descrito no bloco abaixo.
 Se a pergunta não tiver nenhuma relação com marketing, tráfego pago, desempenho ou a gestão do projeto/conta desse cliente, responda EXATAMENTE e só isso, sem mais nada: "${OUT_OF_SCOPE_REPLY}"`
 
+// Fase 64, Parte 3 — cada modo com o seu papel e os seus dados (ver
+// `buildModeContext`). Os números chegam prontos, calculados pelo código
+// (context.ts) com as fórmulas do dashboard: a IA nunca calcula.
+const NO_MATH_RULE =
+  'Os números do bloco de dados já foram calculados pelo sistema com as mesmas fórmulas do dashboard. Use-os EXATAMENTE como estão escritos (mesmo valor e formato). NUNCA calcule, some, divida, arredonde de outro jeito ou estime um número que não esteja no bloco; se o número pedido não estiver lá, diga que não tem esse dado.'
+
 const MODE_INSTRUCTIONS: Record<CassieMode, string> = {
-  assistente:
-    'Modo Assistente: tire dúvidas gerais sobre marketing digital e performance, de forma didática, usando os dados do resumo quando forem relevantes.',
-  analista:
-    'Modo Analista: foque em métricas (CPA, ROAS, CTR, conversões, investimento, receita) — traga os números exatos do resumo abaixo e explique o que eles significam.',
-  consultora:
-    'Modo Consultora: foque em estratégia, funil de conversão e recomendações de próximos passos, com base nos dados abaixo.',
-  auditora:
-    'Modo Auditora: foque em pendências e riscos (tarefas atrasadas, metas fora do prazo, reuniões canceladas) — aponte objetivamente o que precisa de atenção.',
+  assistente: `Modo Assistente: explique conceitos de marketing digital e tráfego pago (CPA, CTR, remarketing, funil, pixel, ROAS...) em linguagem simples, com exemplos genéricos, em poucas frases.
+Você NÃO tem acesso aos números da conta deste cliente. Nunca cite, estime ou invente números da conta (investimento, leads, CPA, ROAS, vendas, resultados).
+Se a pergunta for sobre os números ou resultados da conta, explique o conceito em uma frase e diga que os números da conta estão no Dashboard do aplicativo ou no modo Analista da Cassie (disponível a partir do plano Escala).`,
+  analista: `Modo Analista: responda sobre os números da conta usando só o bloco "Números do cliente".
+${NO_MATH_RULE}
+Para cada número relevante à pergunta, classifique como BOM, RUIM ou NEUTRO e justifique em uma frase pela meta (coluna "atingimento") e pela variação contra o mês anterior (nos volumes do mês parcial a variação já usa a projeção do mês). Em métricas marcadas "menor é melhor = sim", subir é ruim.
+Seja objetivo: número, classificação e o porquê.`,
+  consultora: `Modo Consultora: encontre o principal gargalo do funil (impressão → clique → lead → qualificado → agendado → venda) usando o funil, as metas e os testes A/B do bloco de dados.
+${NO_MATH_RULE}
+Compare as taxas de cada etapa entre si e com o mês anterior; use como referência geral de mercado (só para orientar): CTR 1–2% em redes sociais e 3–6% em pesquisa; clique → lead 5–15%; lead → venda depende do ticket, mas abaixo de 5% costuma indicar problema de atendimento ou oferta.
+Responda sempre neste formato:
+Gargalo: (a etapa)
+Evidência: (os números do bloco que comprovam, citados exatamente)
+Ações: (até 3 ações concretas e específicas, numeradas)`,
+  auditora: `Modo Auditora: aponte os riscos da conta usando a lista "Riscos detectados" do bloco de dados, que já vem ordenada por gravidade.
+${NO_MATH_RULE}
+Responda com a lista na mesma ordem: para cada risco, a gravidade, a evidência (com os números exatamente como estão) e a ação recomendada (pode deixar a ação mais específica com base no restante do bloco).
+Não acrescente riscos que não estejam na lista. Se a lista estiver vazia, diga que as verificações automáticas não encontraram riscos e cite o ponto de atenção mais relevante do funil, sem chamá-lo de risco.`,
 }
 
 interface ClientContextRow {
@@ -471,6 +502,223 @@ function extractReplyText(data: Record<string, unknown>): string {
   return parts.join('\n').trim()
 }
 
+// ---------------------------------------------------------------------------
+// Fase 64, Parte 3 — dados de cada modo. Assistente: nenhum número da conta.
+// Analista: números do mês (atual × anterior × metas) + meses fechados.
+// Consultora: + funil com etiquetas + testes A/B. Auditora: + riscos
+// detectados pelo código.
+
+/** Hoje no fuso de Brasília (YYYY-MM-DD). */
+function todayBrt(): string {
+  return new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10)
+}
+
+function isoDaysAgo(today: string, days: number): string {
+  return new Date(Date.parse(`${today}T12:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10)
+}
+
+async function fetchMonthKpis(supabase: SupabaseClient, clientId: string): Promise<MonthKpis[]> {
+  const { data, error } = await supabase.rpc('cassie_monthly_kpis', { p_client_id: clientId, p_months: 6 })
+  if (error) {
+    await logServerError('cassie', 'fetchMonthKpis', error)
+    return []
+  }
+  return ((data ?? []) as MonthTotals[]).map((row) =>
+    monthKpis({
+      ...row,
+      spend: Number(row.spend),
+      impressions: Number(row.impressions),
+      clicks: Number(row.clicks),
+      conversions: Number(row.conversions),
+      leads: Number(row.leads),
+      average_ticket: row.average_ticket != null ? Number(row.average_ticket) : null,
+    }),
+  )
+}
+
+async function fetchGoals(supabase: SupabaseClient, clientId: string): Promise<GoalRow[]> {
+  const { data } = await supabase
+    .from('smart_goals')
+    .select('title, metric_type, target_value, current_value, status, target_date')
+    .eq('client_id', clientId)
+    .neq('status', 'completed')
+    .limit(20)
+  return ((data ?? []) as GoalRow[]).map((g) => ({
+    ...g,
+    target_value: g.target_value != null ? Number(g.target_value) : null,
+    current_value: g.current_value != null ? Number(g.current_value) : null,
+  }))
+}
+
+/** Etiquetas semanais do mês (a semana conta no mês da sua sexta). */
+async function fetchMonthLabels(supabase: SupabaseClient, clientId: string, month: string): Promise<LabelTotals | null> {
+  const { data } = await supabase
+    .from('client_weekly_labels')
+    .select('week_start, novo, qualificado, agendado, venda, perdido')
+    .eq('client_id', clientId)
+    .gte('week_start', isoDaysAgo(month, 6))
+    .lte('week_start', isoDaysAgo(month, -31))
+  const weeks = ((data ?? []) as Array<LabelTotals & { week_start: string }>).filter(
+    (w) => `${isoDaysAgo(w.week_start, -4).slice(0, 7)}-01` === month,
+  )
+  if (weeks.length === 0) return null
+  return weeks.reduce(
+    (acc, w) => ({
+      novo: acc.novo + w.novo,
+      qualificado: acc.qualificado + w.qualificado,
+      agendado: acc.agendado + w.agendado,
+      venda: acc.venda + w.venda,
+      perdido: acc.perdido + w.perdido,
+    }),
+    { novo: 0, qualificado: 0, agendado: 0, venda: 0, perdido: 0 },
+  )
+}
+
+async function fetchAbTests(supabase: SupabaseClient, clientId: string, today: string): Promise<AbTest[]> {
+  const { data: projects } = await supabase
+    .from('projects')
+    .select('id, title, test_type, test_min_spend, start_date, created_at')
+    .eq('client_id', clientId)
+    .neq('test_type', 'nenhum')
+    .in('status', ['active', 'planning'])
+  const list = (projects ?? []) as Array<{ id: string; title: string; test_type: string; test_min_spend: number | null; start_date: string | null; created_at: string }>
+  if (list.length === 0) return []
+
+  const { data: links } = await supabase
+    .from('project_campaign_links')
+    .select('project_id, connection_id, external_campaign_id, external_campaign_name')
+    .in('project_id', list.map((p) => p.id))
+  const linkList = (links ?? []) as Array<{ project_id: string; connection_id: string; external_campaign_id: string; external_campaign_name: string | null }>
+  const { data: snaps } = linkList.length
+    ? await supabase
+        .from('campaign_performance_snapshots')
+        .select('connection_id, external_campaign_id, spend, impressions, clicks, conversions')
+        .in('connection_id', [...new Set(linkList.map((l) => l.connection_id))])
+        .in('external_campaign_id', [...new Set(linkList.map((l) => l.external_campaign_id))])
+        .gte('snapshot_date', isoDaysAgo(today, 29))
+    : { data: [] }
+  const totals = new Map<string, AbVariant>()
+  for (const s of (snaps ?? []) as Array<{ connection_id: string; external_campaign_id: string; spend: number; impressions: number; clicks: number; conversions: number }>) {
+    const key = `${s.connection_id}|${s.external_campaign_id}`
+    const acc = totals.get(key) ?? { name: '', spend: 0, impressions: 0, clicks: 0, conversions: 0 }
+    acc.spend += Number(s.spend ?? 0)
+    acc.impressions += Number(s.impressions ?? 0)
+    acc.clicks += Number(s.clicks ?? 0)
+    acc.conversions += Number(s.conversions ?? 0)
+    totals.set(key, acc)
+  }
+
+  return list.map((p) => ({
+    title: p.title,
+    testType: p.test_type,
+    startedOn: p.start_date ?? p.created_at.slice(0, 10),
+    minSpend: p.test_min_spend != null ? Number(p.test_min_spend) : null,
+    variants: linkList
+      .filter((l) => l.project_id === p.id)
+      .map((l) => ({
+        ...(totals.get(`${l.connection_id}|${l.external_campaign_id}`) ?? { spend: 0, impressions: 0, clicks: 0, conversions: 0 }),
+        name: l.external_campaign_name ?? l.external_campaign_id,
+      })),
+  }))
+}
+
+async function fetchAuditInput(
+  supabase: SupabaseClient,
+  clientId: string,
+  plan: string | null,
+  today: string,
+  months: MonthKpis[],
+  goals: GoalRow[],
+  abTests: AbTest[],
+): Promise<AuditInput> {
+  const threeDaysAgo = new Date(Date.parse(`${today}T12:00:00Z`) - 3 * 86_400_000).toISOString()
+  const thirtyDaysAgo = new Date(Date.parse(`${today}T12:00:00Z`) - 30 * 86_400_000).toISOString()
+  const [last7Res, campaignRes, clientTasksRes, tasksRes, staleRes, analysisRes, alertsRes, incidentsRes] = await Promise.all([
+    supabase.from('performance_snapshots').select('spend, conversions').eq('client_id', clientId).gte('snapshot_date', isoDaysAgo(today, 6)),
+    supabase
+      .from('campaign_performance_snapshots')
+      .select('external_campaign_id, external_campaign_name, snapshot_date, spend, impressions, clicks, conversions')
+      .eq('client_id', clientId)
+      .gte('snapshot_date', isoDaysAgo(today, 20))
+      .limit(1000),
+    supabase.from('client_tasks').select('title, due_date').eq('client_id', clientId).neq('status', 'done').is('archived_at', null).lt('due_date', today),
+    supabase.from('tasks').select('title, due_date').eq('client_id', clientId).neq('status', 'done').is('archived_at', null).lt('due_date', today),
+    supabase
+      .from('form_responses')
+      .select('id', { count: 'exact', head: true })
+      .eq('client_id', clientId)
+      .eq('status', 'novo')
+      .lt('submitted_at', threeDaysAgo)
+      .gte('submitted_at', thirtyDaysAgo),
+    supabase
+      .from('manager_analyses')
+      .select('published_at')
+      .eq('client_id', clientId)
+      .eq('status', 'publicada')
+      .order('published_at', { ascending: false })
+      .limit(1),
+    supabase.from('alerts').select('title, severity').eq('client_id', clientId).eq('resolved', false).gte('created_at', thirtyDaysAgo),
+    supabase.from('incidents').select('title, severity').eq('client_id', clientId).in('status', ['open', 'in_progress']),
+  ])
+
+  const last7 = ((last7Res.data ?? []) as Array<{ spend: number; conversions: number }>).reduce(
+    (acc, s) => ({ spend: acc.spend + Number(s.spend ?? 0), conversions: acc.conversions + Number(s.conversions ?? 0) }),
+    { spend: 0, conversions: 0 },
+  )
+  const cpaGoal = goals.find((g) => g.metric_type === 'cpa')?.target_value ?? null
+  const currentMonth = months.find((k) => k.month === `${today.slice(0, 7)}-01`)
+
+  return {
+    today,
+    plan,
+    last7,
+    cpaGoal,
+    monthSpendToDate: currentMonth?.spend ?? 0,
+    campaignDays: ((campaignRes.data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+      campaign: String(r.external_campaign_name ?? r.external_campaign_id),
+      date: String(r.snapshot_date),
+      spend: Number(r.spend ?? 0),
+      impressions: Number(r.impressions ?? 0),
+      clicks: Number(r.clicks ?? 0),
+      conversions: Number(r.conversions ?? 0),
+    })),
+    overdueClientTasks: (clientTasksRes.data ?? []) as Array<{ title: string; due_date: string }>,
+    overdueManagerTasks: (tasksRes.data ?? []) as Array<{ title: string; due_date: string }>,
+    staleNewLeads: staleRes.count ?? 0,
+    lastPublishedAnalysisAt: (analysisRes.data?.[0] as { published_at: string | null } | undefined)?.published_at ?? null,
+    abTests,
+    openAlerts: (alertsRes.data ?? []) as Array<{ title: string; severity: string }>,
+    openIncidents: (incidentsRes.data ?? []) as Array<{ title: string; severity: string }>,
+  }
+}
+
+/** Bloco de dados que cada modo recebe (Fase 64, Parte 3). */
+async function buildModeContext(supabase: SupabaseClient, client: ClientContextRow | null, clientId: string, mode: CassieMode): Promise<string> {
+  const header = `Cliente: ${client?.name ?? 'desconhecido'}${client?.company ? ` (${client.company})` : ''} · Plano: ${client?.plan ?? 'não informado'}`
+  if (mode === 'assistente') return `${header}\n(Modo Assistente: sem acesso aos números da conta.)`
+
+  const today = todayBrt()
+  const [months, goals] = await Promise.all([fetchMonthKpis(supabase, clientId), fetchGoals(supabase, clientId)])
+  const sections = [header, `Hoje: ${today}`, `\n## Números do cliente\n${buildAnalystBlock(months, goals, today)}`]
+  if (mode === 'analista') return sections.join('\n')
+
+  const [current, previous] = months
+  const [labelsCurrent, labelsPrevious, abTests] = await Promise.all([
+    current ? fetchMonthLabels(supabase, clientId, current.month) : Promise.resolve(null),
+    previous ? fetchMonthLabels(supabase, clientId, previous.month) : Promise.resolve(null),
+    fetchAbTests(supabase, clientId, today),
+  ])
+  sections.push('\n## Funil')
+  if (current) sections.push(buildFunnelBlock(current, labelsCurrent))
+  if (previous) sections.push(buildFunnelBlock(previous, labelsPrevious))
+  sections.push(`\n## Testes A/B\n${buildAbBlock(abTests, today)}`)
+  if (mode === 'consultora') return sections.join('\n')
+
+  const audit = await fetchAuditInput(supabase, clientId, client?.plan ?? null, today, months, goals, abTests)
+  sections.push(`\n## Riscos detectados\n${buildRiskBlock(detectRisks(audit))}`)
+  return sections.join('\n')
+}
+
 type ModelConfigKey = CassieMode | 'persuasive_copy' | 'analysis_draft'
 
 const MODEL_CONFIG_TTL_MS = 60_000
@@ -595,7 +843,7 @@ async function handleChat(req: Request) {
   }
 
   const [contextText, { data: history, error: historyError }] = await Promise.all([
-    buildClientContext(supabase, client, targetClientId),
+    buildModeContext(supabase, client, targetClientId, mode),
     // Fase 64: histórico só deste cliente e deste modo — antes era só por
     // usuário, e o gestor que conversava sobre o cliente A levava essas
     // mensagens pro prompt do cliente B (e o Assistente via números que
