@@ -61,3 +61,6 @@
 - [ ] **Consultora com o modelo barato** (depois de aplicar a recomendação): fazer 3 perguntas de gargalo na Loja Aurora e julgar se as ações são boas o bastante para o plano Dominação (o modelo mais forte escreve ações melhores — nota 7,8 contra 6,3).
 - [ ] **Consultora × promessa da proposta**: perguntar "onde devo investir mais no funil?" e ver se a resposta cumpre a frase da proposta; se não, ajustar o texto da proposta.
 - [ ] **Analista**: perguntar a receita ou o ROAS de um mês sem vendas informadas — deve dizer que falta informar as vendas, sem inventar.
+- [ ] **Assistente com o modelo novo (terra)**: perguntar "o que é CTR?" e "o que é CPA?" — a definição tem que estar certa (CTR = cliques ÷ impressões).
+- [ ] **Analista e Auditora com o modelo barato (luna)**: repetir uma pergunta de número na Loja Aurora e a dos riscos na "Auditoria (demo)" — respostas devem continuar iguais às de antes, só mais rápidas.
+- [ ] **Custo real**: depois de usar alguns dias, conferir em `cassie_usage_log` (ou pedir pra mim) o custo por modo — deve ficar perto do medido no teste (centavos de dólar por mês por cliente).

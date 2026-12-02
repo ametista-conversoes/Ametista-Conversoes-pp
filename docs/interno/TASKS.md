@@ -1002,5 +1002,5 @@ Decisões do usuário: fadiga pela opção B (por campanha, sem frequência por 
   - Analista → `gpt-6-luna` low (3/3, números exatos; ~9x mais barato e ~4x mais rápido que o terra);
   - Consultora → `gpt-6-luna` medium (3/3; nota 6,3/8 contra 5,6 do terra e 7,8 do astra — o astra escreve ações melhores, mas não muda o aprovado);
   - Auditora → `gpt-6-luna` high (3/3, 8/8 sem falso alarme; quem acha os riscos é o código, o modelo só ordena e explica).
-- [ ] Aplicar a recomendação em `cassie_model_config` (aguardando ok do usuário — UPDATE mostrado na conversa).
+- [x] Aplicar a recomendação em `cassie_model_config` (aplicado em 01/12/2026 com ok do usuário: assistente gpt-6.1-terra low; analista gpt-6-luna low; consultora gpt-6-luna medium; auditora gpt-6-luna high).
 - [ ] Ajustes sugeridos na proposta (ver conversa de 01/12): Analista "receita e ROAS a partir das vendas que você informa"; Consultora "aponta o gargalo do funil com o dado e até 3 ações" (no lugar de "onde investir", que não foi testado); Auditora "verifica 8 tipos de risco quando você pede" (não é monitoramento automático "antes que virem problema").
