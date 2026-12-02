@@ -63,3 +63,4 @@
 - [ ] **Assistente com o modelo novo (terra)**: perguntar "o que é CTR?" e "o que é CPA?" — a definição tem que estar certa (CTR = cliques ÷ impressões).
 - [ ] **Analista e Auditora com o modelo barato (luna)**: repetir uma pergunta de número na Loja Aurora e a dos riscos na "Auditoria (demo)" — respostas devem continuar iguais às de antes, só mais rápidas.
 - [ ] **Custo real**: depois de usar alguns dias, conferir em `cassie_usage_log` (ou pedir pra mim) o custo por modo — deve ficar perto do medido no teste (centavos de dólar por mês por cliente).
+- [ ] **Assistente com tom novo (01/12)**: na Clínica Sorriso, perguntar "meu CPA está bom?", "quanto é um custo por lead bom para clínica?" e "o que vocês fizeram na minha conta?" — deve mandar ao Dashboard sem dizer "não tenho acesso", ensinar a conta do CPA máximo com números de exemplo, indicar Projeto/Análise do Gestor/Comentários, e só citar o plano Escala se você pedir uma análise.
