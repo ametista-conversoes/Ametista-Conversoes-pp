@@ -47,7 +47,6 @@
 - [ ] Dados demo estão parados em outubro (novembro e dezembro zerados): "Recriar" a demo antes da bateria da Parte 4.
 
 ## 64b. Para você testar (C.A.S.S.I.E., Partes 2 e 3)
-- [ ] **Git**: refazer o login do GitHub neste computador e rodar `git push origin master` — há commits só locais desde 29/11 (o push dá 403 ou fica esperando login). Enquanto isso, mudanças de tela não chegam à Vercel.
 - [ ] **Cassie na tela** (cliente demo, depois de "Recriar" os dados demo): Assistente recusa número da conta e indica Dashboard/Analista; Analista traz números iguais aos do Dashboard e classifica bom/ruim/neutro; Consultora responde Gargalo/Evidência/Ações; Auditora lista riscos por gravidade.
 - [ ] **Plano**: logado como cliente Validação só aparece o Assistente; Escala, Assistente + Analista; Dominação, os 4.
 - [ ] **"Sugerir rascunho"** da Análise do Gestor e **Comunicação Persuasiva** funcionando com o modelo novo.
