@@ -28,7 +28,7 @@ test('os 4 modos respondem com o modelo da config e registram custo e tempo', as
       },
       body: JSON.stringify({ client_id: demo!.id, mode, message: 'Em uma frase: como está o desempenho deste cliente?' }),
     })
-    const body = await res.json()
+    const body = (await res.json()) as { reply?: string }
     expect(res.status, `${mode}: ${JSON.stringify(body)}`).toBe(200)
     expect(String(body.reply).length).toBeGreaterThan(10)
   }

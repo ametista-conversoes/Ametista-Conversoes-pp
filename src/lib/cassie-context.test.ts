@@ -39,16 +39,26 @@ describe('goalAttainment', () => {
 describe('buildAnalystBlock', () => {
   it('traz projeção do mês parcial, mês anterior e meta, já calculados', () => {
     const months = [
-      monthKpis({ month: '2026-12-01', spend: 300, sales: null, impressions: 6000, clicks: 120, conversions: 6, leads: 15, average_ticket: 500 }),
+      monthKpis({ month: '2026-12-01', spend: 1000, sales: null, impressions: 6000, clicks: 120, conversions: 20, leads: 15, average_ticket: 500 }),
       monthKpis({ month: '2026-11-01', spend: 3000, sales: 12, ...base }),
     ]
-    const block = buildAnalystBlock(months, [{ title: 'CPA abaixo de R$45', metric_type: 'cpa', target_value: 45, current_value: 50, status: 'at_risk', target_date: null }], '2026-12-03')
-    expect(block).toContain('parcial: 3 de 31 dias')
-    expect(block).toContain('Investimento | R$ 300,00 | R$ 3.100,00 | R$ 3.000,00 | +3,3%')
+    const block = buildAnalystBlock(months, [{ title: 'CPA abaixo de R$45', metric_type: 'cpa', target_value: 45, current_value: 50, status: 'at_risk', target_date: null }], '2026-12-10')
+    expect(block).toContain('parcial: 10 de 31 dias')
+    expect(block).toContain('Investimento | R$ 1.000,00 | R$ 3.100,00 | R$ 3.000,00 | +3,3%')
     expect(block).toContain('CPA | R$ 50,00')
     expect(block).toContain('R$ 45,00 ("CPA abaixo de R$45") | 90%')
     expect(block).toContain('novembro de 2026 | R$ 3.000,00')
     expect(block).toContain('Vendas do mês atual ainda não informadas')
+  })
+
+  it('nos primeiros dias do mês não projeta nem compara volumes', () => {
+    const months = [
+      monthKpis({ month: '2026-12-01', spend: 7000, sales: null, impressions: 6000, clicks: 120, conversions: 20, leads: 15, average_ticket: 500 }),
+      monthKpis({ month: '2026-11-01', spend: 18000, sales: 12, ...base }),
+    ]
+    const block = buildAnalystBlock(months, [], '2026-12-01')
+    expect(block).toContain('Investimento | R$ 7.000,00 | — | R$ 18.000,00 | s/ base')
+    expect(block).toContain('só a partir do 7º dia')
   })
 })
 
@@ -60,6 +70,14 @@ describe('buildFunnelBlock', () => {
     expect(block).toContain('Agendados | 10 | qualificado → agendado: 50,00%')
     expect(block).toContain('Vendas | 5 | lead → venda: 10,00%')
     expect(block).toContain('Agendado → venda: 50,00%')
+  })
+
+  it('e-commerce: funil impressão → clique → compra, sem etapa de lead', () => {
+    const k = monthKpis({ month: '2026-11-01', spend: 1000, sales: 20, ...base, leads: 0 })
+    const block = buildFunnelBlock(k, null, 'vendas')
+    expect(block).toContain('Compras (conversões das campanhas) | 25 | clique → compra: 6,25%')
+    expect(block).not.toContain('Leads |')
+    expect(block).not.toContain('etiquetas semanais registradas')
   })
 })
 
@@ -121,6 +139,11 @@ describe('detectRisks', () => {
     expect(risks).toHaveLength(8)
     expect(risks[0].severity).toBe('alta')
     expect(risks.at(-1)!.severity).not.toBe('alta')
+  })
+
+  it('verba: 1 dia forte no começo do mês não vira alarme (ritmo dos últimos 7 dias)', () => {
+    const risks = detectRisks({ ...emptyAudit('2026-12-01'), plan: 'dominacao', monthSpendToDate: 7000, last7: { spend: 14000, conversions: 300 } })
+    expect(risks.map((r) => r.title)).not.toContain('Verba do mês projeta passar do limite do plano')
   })
 
   it('dado da campanha terminando ontem (sync real) ainda detecta pixel e fadiga', () => {

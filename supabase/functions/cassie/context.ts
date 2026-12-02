@@ -113,6 +113,10 @@ export function goalAttainment(metricType: string | null, current: number | null
   return (current / target) * 100
 }
 
+/** Antes disso, projetar o mês (valor ÷ dias × dias do mês) dá número absurdo
+ * — 1 dia forte vira o mês inteiro. */
+export const MIN_PROJECTION_DAYS = 7
+
 /** Bloco do Analista: mês atual (parcial, com projeção dos volumes) contra o
  * mês anterior, meta de cada número e tabela dos meses anteriores. */
 export function buildAnalystBlock(months: MonthKpis[], goals: GoalRow[], today: string): string {
@@ -122,6 +126,7 @@ export function buildAnalystBlock(months: MonthKpis[], goals: GoalRow[], today: 
   const daysInMonth = new Date(y, m, 0).getDate()
   const elapsed = current.month === `${today.slice(0, 7)}-01` ? d : daysInMonth
   const partial = elapsed < daysInMonth
+  const canProject = elapsed >= MIN_PROJECTION_DAYS
   const goalByMetric = new Map(goals.filter((g) => g.metric_type).map((g) => [g.metric_type as string, g]))
 
   const lines: string[] = []
@@ -132,8 +137,8 @@ export function buildAnalystBlock(months: MonthKpis[], goals: GoalRow[], today: 
   for (const def of METRICS) {
     const value = current[def.key] as number | null
     const prev = previous ? (previous[def.key] as number | null) : null
-    const projection = def.volume && partial && value != null ? (value / elapsed) * daysInMonth : null
-    // Volume parcial compara pela projeção; taxa compara direto.
+    const projection = def.volume && partial && canProject && value != null ? (value / elapsed) * daysInMonth : null
+    // Volume parcial compara pela projeção (sem projeção, não compara); taxa compara direto.
     const varBase = def.volume && partial ? projection : value
     const goal = def.goalMetric ? goalByMetric.get(def.goalMetric) : undefined
     const attainment = goal ? goalAttainment(goal.metric_type, goal.current_value, goal.target_value) : null
@@ -148,6 +153,11 @@ export function buildAnalystBlock(months: MonthKpis[], goals: GoalRow[], today: 
         attainment != null ? `${attainment.toFixed(0)}%` : '—',
         def.lowerIsBetter ? 'sim' : 'não',
       ].join(' | '),
+    )
+  }
+  if (partial && !canProject) {
+    lines.push(
+      `O mês começou há ${elapsed} dia(s): projeção e variação dos volumes (investimento, cliques, conversões, leads, vendas, receita) só a partir do ${MIN_PROJECTION_DAYS}º dia — não projete o mês, não diga que um volume subiu ou caiu e não classifique como RUIM um volume só por estar longe da meta do mês inteiro (classifique como NEUTRO: o mês mal começou). Taxas (CTR, CPC, CPA, ROAS) já podem ser comparadas, mas com poucos dias oscilam.`,
     )
   }
   if (current.sales == null) lines.push('Vendas do mês atual ainda não informadas pelo cliente: receita e ROAS ficam "—".')
@@ -183,16 +193,28 @@ export interface LabelTotals {
   perdido: number
 }
 
+export type ConversionKind = 'leads' | 'vendas'
+
 /** Funil do mês: impressão → clique → lead → qualificado → agendado → venda.
  * Qualificados/agendados vêm das etiquetas semanais (etapas acumuladas, mesma
  * regra do card "Etiquetas do WhatsApp"); sem etiquetas, ficam "—". Vendas =
- * informadas pelo cliente. */
-export function buildFunnelBlock(k: MonthKpis, labels: LabelTotals | null): string {
+ * informadas pelo cliente. Em e-commerce (conversão = compra) não há etapa de
+ * lead: o funil é impressão → clique → compra. */
+export function buildFunnelBlock(k: MonthKpis, labels: LabelTotals | null, kind: ConversionKind = 'leads'): string {
+  const ctr: [string, number | null, string, number | null] = ['Cliques', k.clicks, 'CTR (clique ÷ impressão)', k.impressions > 0 ? (k.clicks / k.impressions) * 100 : null]
+  if (kind === 'vendas') {
+    const lines = [`Funil de ${monthLabel(k.month)} (e-commerce: a conversão é a compra; não há etapa de lead nem etiquetas): etapa | quantidade | taxa da etapa`]
+    lines.push(`Impressões | ${num(k.impressions)} | —`)
+    lines.push(`${ctr[0]} | ${num(ctr[1])} | ${ctr[2]}: ${pct(ctr[3])}`)
+    lines.push(`Compras (conversões das campanhas) | ${num(k.conversions)} | clique → compra: ${pct(k.clicks > 0 ? (k.conversions / k.clicks) * 100 : null)}`)
+    lines.push(`Vendas informadas pelo cliente | ${num(k.sales)} | —`)
+    return lines.join('\n')
+  }
   const qualificados = labels ? labels.qualificado + labels.agendado + labels.venda : null
   const agendados = labels ? labels.agendado + labels.venda : null
   const stages: Array<[string, number | null, string, number | null]> = [
     ['Impressões', k.impressions, '', null],
-    ['Cliques', k.clicks, 'CTR (clique ÷ impressão)', k.impressions > 0 ? (k.clicks / k.impressions) * 100 : null],
+    ctr,
     ['Leads', k.leads, 'clique → lead', k.clicks > 0 ? (k.leads / k.clicks) * 100 : null],
     ['Qualificados', qualificados, 'lead → qualificado', qualificados != null && k.leads > 0 ? (qualificados / k.leads) * 100 : null],
     ['Agendados', agendados, 'qualificado → agendado', agendados != null && qualificados ? (agendados / qualificados) * 100 : null],
@@ -380,12 +402,15 @@ export function detectRisks(input: AuditInput): Risk[] {
   const limit = PLAN_MEDIA_LIMIT[input.plan ?? '']
   const [y, m, d] = today.split('-').map(Number)
   const daysInMonth = new Date(y, m, 0).getDate()
-  const projection = (input.monthSpendToDate / d) * daysInMonth
+  // Ritmo = média diária dos últimos 7 dias (não o gasto do mês ÷ dias, que
+  // no começo do mês transforma 1 dia forte no mês inteiro).
+  const dailyPace = input.last7.spend / 7
+  const projection = input.monthSpendToDate + dailyPace * (daysInMonth - d)
   if (limit && input.monthSpendToDate > 0 && projection > limit) {
     risks.push({
       severity: 'alta',
       title: 'Verba do mês projeta passar do limite do plano',
-      evidence: `${brl(input.monthSpendToDate)} investidos em ${d} dias; no ritmo atual o mês fecha em ${brl(projection)}, acima da verba incluída de ${brl(limit)}.`,
+      evidence: `${brl(input.monthSpendToDate)} investidos até o dia ${d}; no ritmo dos últimos 7 dias (${brl(dailyPace)}/dia) o mês fecha em ${brl(projection)}, acima da verba incluída de ${brl(limit)}.`,
       action: 'Pedir a aprovação prévia do cliente para o aumento de verba (modificador do contrato) ou reduzir o orçamento diário.',
     })
   }

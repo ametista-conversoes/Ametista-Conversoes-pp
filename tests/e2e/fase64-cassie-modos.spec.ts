@@ -22,7 +22,7 @@ async function ask(mode: string, message: string) {
     },
     body: JSON.stringify({ client_id: demo!.id, mode, message }),
   })
-  const body = await res.json()
+  const body = (await res.json()) as { reply?: string }
   expect(res.status, JSON.stringify(body)).toBe(200)
   console.log(`\n=== ${mode}: ${message}\n${body.reply}`)
   return String(body.reply)

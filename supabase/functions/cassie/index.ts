@@ -58,6 +58,7 @@ import {
   buildAbBlock,
   buildAnalystBlock,
   buildFunnelBlock,
+  type ConversionKind,
   buildRiskBlock,
   detectRisks,
   monthKpis,
@@ -698,6 +699,14 @@ async function fetchAuditInput(
   }
 }
 
+/** E-commerce = todos os projetos com tipo de conversão definido medem venda
+ * (compra); aí o funil não tem etapa de lead. */
+async function fetchConversionKind(supabase: SupabaseClient, clientId: string): Promise<ConversionKind> {
+  const { data } = await supabase.from('projects').select('conversion_type').eq('client_id', clientId)
+  const types = (data ?? []).map((p: { conversion_type: string | null }) => p.conversion_type).filter(Boolean)
+  return types.length > 0 && types.every((t) => t === 'vendas') ? 'vendas' : 'leads'
+}
+
 /** Bloco de dados que cada modo recebe (Fase 64, Parte 3). */
 async function buildModeContext(supabase: SupabaseClient, client: ClientContextRow | null, clientId: string, mode: CassieMode): Promise<string> {
   const header = `Cliente: ${client?.name ?? 'desconhecido'}${client?.company ? ` (${client.company})` : ''} · Plano: ${client?.plan ?? 'não informado'}`
@@ -709,14 +718,15 @@ async function buildModeContext(supabase: SupabaseClient, client: ClientContextR
   if (mode === 'analista') return sections.join('\n')
 
   const [current, previous] = months
-  const [labelsCurrent, labelsPrevious, abTests] = await Promise.all([
+  const [labelsCurrent, labelsPrevious, abTests, kind] = await Promise.all([
     current ? fetchMonthLabels(supabase, clientId, current.month) : Promise.resolve(null),
     previous ? fetchMonthLabels(supabase, clientId, previous.month) : Promise.resolve(null),
     fetchAbTests(supabase, clientId, today),
+    fetchConversionKind(supabase, clientId),
   ])
   sections.push('\n## Funil')
-  if (current) sections.push(buildFunnelBlock(current, labelsCurrent))
-  if (previous) sections.push(buildFunnelBlock(previous, labelsPrevious))
+  if (current) sections.push(buildFunnelBlock(current, labelsCurrent, kind))
+  if (previous) sections.push(buildFunnelBlock(previous, labelsPrevious, kind))
   sections.push(`\n## Testes A/B\n${buildAbBlock(abTests, today)}`)
   if (mode === 'consultora') return sections.join('\n')
 
