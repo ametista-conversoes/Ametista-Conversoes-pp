@@ -1004,3 +1004,12 @@ Decisões do usuário: fadiga pela opção B (por campanha, sem frequência por 
   - Auditora → `gpt-6-luna` high (3/3, 8/8 sem falso alarme; quem acha os riscos é o código, o modelo só ordena e explica).
 - [x] Aplicar a recomendação em `cassie_model_config` (aplicado em 01/12/2026 com ok do usuário: assistente gpt-6.1-terra low; analista gpt-6-luna low; consultora gpt-6-luna medium; auditora gpt-6-luna high).
 - [ ] Ajustes sugeridos na proposta (ver conversa de 01/12): Analista "receita e ROAS a partir das vendas que você informa"; Consultora "aponta o gargalo do funil com o dado e até 3 ações" (no lugar de "onde investir", que não foi testado); Auditora "verifica 8 tipos de risco quando você pede" (não é monitoramento automático "antes que virem problema").
+
+### Ajustes de 01–04/12 (depois da Parte 5)
+- [x] Assistente: indica o Dashboard sem "não tenho acesso", só cita o modo Analista/plano Escala quando o cliente pede análise, manda "o que vocês fizeram?" pra Projeto/Análise do Gestor/Comentários e ensina a calcular o CPA máximo e o custo por lead máximo com exemplo hipotético (sem faixa de mercado).
+- [x] Começo do mês: Analista sem projeção nem variação de volume antes do 7º dia (e sem chamar de RUIM um volume longe da meta mensal); Auditora calcula o ritmo de verba pela média dos últimos 7 dias (antes, 1 dia forte virava o mês inteiro).
+- [x] E-commerce (todos os projetos com conversão = vendas): funil impressão → clique → compra, sem etapa de lead.
+- [x] Build voltou a passar (tipagem de 2 e2e da Fase 64).
+- [x] **Markdown no chat** (04/12): respostas da Cassie e da Comunicação Persuasiva com negrito, itálico, títulos, listas e tabelas. Renderizador próprio, sem dependência nova (`src/lib/simple-markdown.ts` + `src/components/cassie/MarkdownText.tsx`): faz o parse em estrutura e desenha com elementos React, nunca HTML cru (texto da IA não injeta nada). Mensagens do usuário continuam texto puro. Testes: `simple-markdown.test.ts` (5) e `MarkdownText.test.tsx` (2, inclusive HTML na resposta não vira elemento).
+- [x] **Consultora no modelo forte** (04/12, pedido do usuário): `cassie_model_config` consultora → `gpt-6.2-astra` medium (US$ 8 / 0,40 / 40 por 1M). Faixas de mercado do prompt passam a ser só orientação interna (a Consultora citava "referência de mercado 5–15%" como evidência). Rodada `consultora-astra-sem-benchmark`: 5/5 gargalos certos, todas as notas 8/8, ~US$ 0,022 e ~10 s por pergunta.
+- [ ] Aviso semanal automático da Auditora — plano apresentado ao usuário em 04/12, aguardando aprovação.

@@ -2,6 +2,7 @@ import { AlertTriangle, Sparkles } from 'lucide-react'
 import type { CassieMessageRecord } from '@/hooks/useCassieMessages'
 import { CASSIE_MODE_INFO, OUT_OF_SCOPE_REPLY } from '@/lib/cassie-modes'
 import { formatDateTime } from '@/lib/format'
+import { MarkdownText } from '@/components/cassie/MarkdownText'
 
 interface CassieChatThreadProps {
   messages: CassieMessageRecord[]
@@ -31,7 +32,7 @@ export function CassieChatThread({ messages, sending }: CassieChatThreadProps) {
         return (
           <div key={message.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
             <div
-              className={`max-w-[80%] whitespace-pre-wrap rounded-xl px-3 py-2 ${
+              className={`max-w-[80%] min-w-0 rounded-xl px-3 py-2 ${
                 isUser
                   ? 'bg-purple-600/15 text-foreground'
                   : isOutOfScope
@@ -45,7 +46,7 @@ export function CassieChatThread({ messages, sending }: CassieChatThreadProps) {
                   {isOutOfScope ? 'Fora de escopo' : modeInfo?.label}
                 </div>
               )}
-              <p className="text-sm">{message.content}</p>
+              {isUser ? <p className="whitespace-pre-wrap text-sm">{message.content}</p> : <MarkdownText content={message.content} />}
               <p className="mt-1 text-right text-xs text-muted-foreground/70">
                 {isUser ? 'Você' : 'Cassie'} · {formatDateTime(message.created_at)}
               </p>

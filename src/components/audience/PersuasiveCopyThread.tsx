@@ -1,6 +1,7 @@
 import { Sparkles } from 'lucide-react'
 import type { PersuasiveCopyMessageRecord } from '@/hooks/usePersuasiveCopyMessages'
 import { formatDateTime } from '@/lib/format'
+import { MarkdownText } from '@/components/cassie/MarkdownText'
 
 interface PersuasiveCopyThreadProps {
   messages: PersuasiveCopyMessageRecord[]
@@ -18,7 +19,7 @@ export function PersuasiveCopyThread({ messages, sending }: PersuasiveCopyThread
         return (
           <div key={message.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
             <div
-              className={`max-w-[80%] whitespace-pre-wrap rounded-xl px-3 py-2 ${
+              className={`max-w-[80%] min-w-0 rounded-xl px-3 py-2 ${
                 isUser ? 'bg-purple-600/15 text-foreground' : 'bg-secondary/60 text-foreground'
               }`}
             >
@@ -28,7 +29,7 @@ export function PersuasiveCopyThread({ messages, sending }: PersuasiveCopyThread
                   Cassie
                 </div>
               )}
-              <p className="text-sm">{message.content}</p>
+              {isUser ? <p className="whitespace-pre-wrap text-sm">{message.content}</p> : <MarkdownText content={message.content} />}
               <p className="mt-1 text-right text-xs text-muted-foreground/70">
                 {isUser ? 'Você' : 'Cassie'} · {formatDateTime(message.created_at)}
               </p>

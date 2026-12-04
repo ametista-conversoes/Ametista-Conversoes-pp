@@ -57,7 +57,7 @@
 ## 64c. Para você testar (C.A.S.S.I.E., Partes 4 e 5)
 - [ ] **Rodar você mesmo** `npm run eval:cassie` (recria a demo; ~5 min; ~US$ 0,20) e abrir o `report.md` da pasta nova em `docs/interno/cassie-eval/` — conferir se as respostas te convencem, não só a nota.
 - [ ] **Auditora na tela**: como admin, Clientes → "Auditoria (demo)" → Cassie IA → modo Auditora → "quais são os riscos agora?" — devem aparecer os 8 problemas, do mais grave ao menos grave, sem risco inventado.
-- [ ] **Consultora com o modelo barato** (depois de aplicar a recomendação): fazer 3 perguntas de gargalo na Loja Aurora e julgar se as ações são boas o bastante para o plano Dominação (o modelo mais forte escreve ações melhores — nota 7,8 contra 6,3).
+- [ ] **Consultora com o modelo forte (astra, desde 04/12)**: fazer 3 perguntas de gargalo na Loja Aurora e julgar se as ações valem o custo (~US$ 0,02 por pergunta, ~10 s de espera).
 - [ ] **Consultora × promessa da proposta**: perguntar "onde devo investir mais no funil?" e ver se a resposta cumpre a frase da proposta; se não, ajustar o texto da proposta.
 - [ ] **Analista**: perguntar a receita ou o ROAS de um mês sem vendas informadas — deve dizer que falta informar as vendas, sem inventar.
 - [ ] **Assistente com o modelo novo (terra)**: perguntar "o que é CTR?" e "o que é CPA?" — a definição tem que estar certa (CTR = cliques ÷ impressões).
@@ -66,3 +66,4 @@
 - [ ] **Assistente com tom novo (01/12)**: na Clínica Sorriso, perguntar "meu CPA está bom?", "quanto é um custo por lead bom para clínica?" e "o que vocês fizeram na minha conta?" — deve mandar ao Dashboard sem dizer "não tenho acesso", ensinar a conta do CPA máximo com números de exemplo, indicar Projeto/Análise do Gestor/Comentários, e só citar o plano Escala se você pedir uma análise.
 - [ ] **Começo do mês (01/12)**: nos primeiros 6 dias de um mês, o Analista não deve projetar o fechamento nem chamar um volume de RUIM por estar longe da meta mensal; a Auditora só avisa de verba acima do limite pelo ritmo dos últimos 7 dias (não por 1 dia forte).
 - [ ] **E-commerce (Loja Aurora)**: a Consultora deve falar de clique → compra (página de produto, checkout), nunca de "0 leads" ou rastreamento de leads.
+- [ ] **Markdown no chat (04/12)**: na Cassie (cliente e gestor) e na Comunicação Persuasiva, respostas com negrito, listas e tabela aparecem formatadas — sem `**` nem `|` soltos; tabela larga rola de lado no celular sem quebrar a tela.

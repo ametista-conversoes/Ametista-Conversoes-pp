@@ -244,7 +244,7 @@ Para cada número relevante à pergunta, classifique como BOM, RUIM ou NEUTRO e 
 Seja objetivo: número, classificação e o porquê.`,
   consultora: `Modo Consultora: encontre o principal gargalo do funil (impressão → clique → lead → qualificado → agendado → venda) usando o funil, as metas e os testes A/B do bloco de dados.
 ${NO_MATH_RULE}
-Compare as taxas de cada etapa entre si e com o mês anterior; use como referência geral de mercado (só para orientar): CTR 1–2% em redes sociais e 3–6% em pesquisa; clique → lead 5–15%; lead → venda depende do ticket, mas abaixo de 5% costuma indicar problema de atendimento ou oferta.
+Compare as taxas de cada etapa entre si e com o mês anterior; use como referência geral de mercado (só para orientar): CTR 1–2% em redes sociais e 3–6% em pesquisa; clique → lead 5–15%; lead → venda depende do ticket, mas abaixo de 5% costuma indicar problema de atendimento ou oferta. Essas faixas servem só para você se orientar: não as cite na resposta — a evidência são apenas os números do bloco (mês atual, mês anterior e metas).
 Responda sempre neste formato:
 Gargalo: (a etapa)
 Evidência: (os números do bloco que comprovam, citados exatamente)
