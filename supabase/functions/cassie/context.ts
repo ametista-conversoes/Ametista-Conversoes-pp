@@ -6,7 +6,20 @@
 // do dashboard (src/lib/metrics.ts) — a IA só interpreta e classifica.
 
 // ---------------------------------------------------------------- números
+// Todo número vem do módulo único de métricas (../_shared/metrics.ts) — o
+// mesmo código do Dashboard, Relatórios, PDF e Portal do Gestor.
+import {
+  computeMetrics,
+  goalAttainment as moduleGoalAttainment,
+  ratio,
+  monthPeriod,
+  projectMonth,
+  projectedMonthSpend,
+  sumCampaigns,
+  type Metrics,
+} from '../_shared/metrics.ts'
 
+/** Somas de um mês (usado pelos testes e por cenários sintéticos). */
 export interface MonthTotals {
   month: string // YYYY-MM-01
   spend: number
@@ -18,31 +31,29 @@ export interface MonthTotals {
   average_ticket: number | null
 }
 
-export interface MonthKpis extends MonthTotals {
-  ctr: number | null
-  cpc: number | null
-  cpa: number | null
-  costPerLead: number | null
-  revenue: number | null
-  roas: number | null
+/** Métricas de um mês, como o módulo único devolve. */
+export type MonthKpis = Metrics & { month: string }
+
+export function fromMetrics(m: Metrics): MonthKpis {
+  return { ...m, month: m.period.month }
 }
 
-const div = (a: number, b: number) => (b > 0 ? a / b : null)
-
-/** Mesmas fórmulas do dashboard e do relatório mensal. */
-export function monthKpis(t: MonthTotals): MonthKpis {
-  const spend = Number(t.spend)
-  const revenue = t.sales != null && t.average_ticket != null ? t.sales * Number(t.average_ticket) : null
-  return {
-    ...t,
-    spend,
-    ctr: t.impressions > 0 ? (t.clicks / t.impressions) * 100 : null,
-    cpc: div(spend, t.clicks),
-    cpa: div(spend, t.conversions),
-    costPerLead: div(spend, t.leads),
-    revenue,
-    roas: revenue != null ? div(revenue, spend) : null,
-  }
+/** Monta as métricas de um mês a partir de somas (cenários sintéticos/testes). */
+export function monthKpis(t: MonthTotals, today = '2099-12-31'): MonthKpis {
+  return fromMetrics(
+    computeMetrics({
+      ads: sumCampaigns([
+        { channel: 'meta_ads', campaignId: 'total', spend: Number(t.spend), impressions: t.impressions, clicks: t.clicks, conversions: t.conversions, conversionValue: 0 },
+      ]),
+      leads: t.leads,
+      saleLeads: 0,
+      reportedSales: t.sales,
+      averageTicket: t.average_ticket,
+      plan: null,
+      contractStart: null,
+      period: monthPeriod(t.month, today),
+    }),
+  )
 }
 
 const MONTH_NAMES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
@@ -81,12 +92,13 @@ const METRICS: MetricDef[] = [
   { key: 'clicks', label: 'Cliques', fmt: num, volume: true, lowerIsBetter: false, goalMetric: 'cliques' },
   { key: 'ctr', label: 'CTR', fmt: pct, volume: false, lowerIsBetter: false, goalMetric: 'ctr' },
   { key: 'cpc', label: 'CPC', fmt: brl, volume: false, lowerIsBetter: true, goalMetric: 'cpc' },
-  { key: 'conversions', label: 'Conversões', fmt: num, volume: true, lowerIsBetter: false, goalMetric: 'conversoes' },
-  { key: 'cpa', label: 'CPA', fmt: brl, volume: false, lowerIsBetter: true, goalMetric: 'cpa' },
+  { key: 'conversions', label: 'Conversões (plataformas)', fmt: num, volume: true, lowerIsBetter: false, goalMetric: 'conversoes' },
+  { key: 'costPerConversion', label: 'Custo por conversão', fmt: brl, volume: false, lowerIsBetter: true },
   { key: 'leads', label: 'Leads', fmt: num, volume: true, lowerIsBetter: false, goalMetric: 'leads' },
-  { key: 'costPerLead', label: 'Custo por lead', fmt: brl, volume: false, lowerIsBetter: true },
-  { key: 'sales', label: 'Vendas (informadas pelo cliente)', fmt: num, volume: true, lowerIsBetter: false, goalMetric: 'vendas' },
-  { key: 'revenue', label: 'Receita (vendas × ticket médio)', fmt: brl, volume: true, lowerIsBetter: false, goalMetric: 'faturamento' },
+  { key: 'costPerLead', label: 'Custo por lead', fmt: brl, volume: false, lowerIsBetter: true, goalMetric: 'cpl' },
+  { key: 'sales', label: 'Vendas', fmt: num, volume: true, lowerIsBetter: false, goalMetric: 'vendas' },
+  { key: 'cpa', label: 'CPA (custo por venda)', fmt: brl, volume: false, lowerIsBetter: true, goalMetric: 'cpa' },
+  { key: 'revenue', label: 'Receita', fmt: brl, volume: true, lowerIsBetter: false, goalMetric: 'faturamento' },
   { key: 'roas', label: 'ROAS', fmt: mult, volume: false, lowerIsBetter: false, goalMetric: 'roas' },
 ]
 
@@ -106,26 +118,20 @@ export interface GoalRow {
 }
 
 /** Atingimento da meta em % (menor é melhor: meta ÷ atual). */
-export function goalAttainment(metricType: string | null, current: number | null, target: number | null): number | null {
-  if (current == null || target == null || target <= 0) return null
-  const lower = ['cpa', 'cpc', 'cpm'].includes(metricType ?? '')
-  if (lower) return current > 0 ? (target / current) * 100 : null
-  return (current / target) * 100
-}
+export const goalAttainment = moduleGoalAttainment
 
 /** Antes disso, projetar o mês (valor ÷ dias × dias do mês) dá número absurdo
  * — 1 dia forte vira o mês inteiro. */
-export const MIN_PROJECTION_DAYS = 7
+export { MIN_PROJECTION_DAYS } from '../_shared/metrics.ts'
+import { MIN_PROJECTION_DAYS } from '../_shared/metrics.ts'
 
 /** Bloco do Analista: mês atual (parcial, com projeção dos volumes) contra o
  * mês anterior, meta de cada número e tabela dos meses anteriores. */
 export function buildAnalystBlock(months: MonthKpis[], goals: GoalRow[], today: string): string {
   if (months.length === 0) return 'Sem dados de desempenho.'
   const [current, previous] = months
-  const [y, m, d] = today.split('-').map(Number)
-  const daysInMonth = new Date(y, m, 0).getDate()
-  const elapsed = current.month === `${today.slice(0, 7)}-01` ? d : daysInMonth
-  const partial = elapsed < daysInMonth
+  void today // período vem de cada mês (`current.period`, fuso de Manaus)
+  const { partial, daysElapsed: elapsed, daysInMonth } = current.period
   const canProject = elapsed >= MIN_PROJECTION_DAYS
   const goalByMetric = new Map(goals.filter((g) => g.metric_type).map((g) => [g.metric_type as string, g]))
 
@@ -137,7 +143,7 @@ export function buildAnalystBlock(months: MonthKpis[], goals: GoalRow[], today: 
   for (const def of METRICS) {
     const value = current[def.key] as number | null
     const prev = previous ? (previous[def.key] as number | null) : null
-    const projection = def.volume && partial && canProject && value != null ? (value / elapsed) * daysInMonth : null
+    const projection = def.volume ? projectMonth(value, current.period) : null
     // Volume parcial compara pela projeção (sem projeção, não compara); taxa compara direto.
     const varBase = def.volume && partial ? projection : value
     const goal = def.goalMetric ? goalByMetric.get(def.goalMetric) : undefined
@@ -160,8 +166,10 @@ export function buildAnalystBlock(months: MonthKpis[], goals: GoalRow[], today: 
       `O mês começou há ${elapsed} dia(s): projeção e variação dos volumes (investimento, cliques, conversões, leads, vendas, receita) só a partir do ${MIN_PROJECTION_DAYS}º dia — não projete o mês, não diga que um volume subiu ou caiu e não classifique como RUIM um volume só por estar longe da meta do mês inteiro (classifique como NEUTRO: o mês mal começou). Taxas (CTR, CPC, CPA, ROAS) já podem ser comparadas, mas com poucos dias oscilam.`,
     )
   }
-  if (current.sales == null) lines.push('Vendas do mês atual ainda não informadas pelo cliente: receita e ROAS ficam "—".')
-  if (current.average_ticket == null) lines.push('Ticket médio não cadastrado na ficha: receita e ROAS ficam "—".')
+  if (current.salesSource === 'leads') lines.push('Vendas do mês atual: o cliente não informou "Vendas do mês"; o número é a contagem de leads marcados como Venda.')
+  if (current.sales == null) lines.push('Vendas do mês atual ainda não informadas pelo cliente (e nenhum lead marcado como Venda): CPA, receita e ROAS ficam "—".')
+  if (current.revenueEstimated) lines.push('Receita = ESTIMADA (vendas × ticket médio da ficha). Diga "receita estimada" ao citar.')
+  if (current.agencyFee != null) lines.push(`Mensalidade da agência no mês: ${brl(current.agencyFee)}. Gasto total (investimento + mensalidade): ${brl(current.totalCost)}. Resultado estimado (receita − gasto total): ${brl(current.estimatedResult)}.`)
 
   if (months.length > 1) {
     lines.push('\nMeses anteriores (fechados): mês | investimento | impressões | cliques | CTR | CPC | conversões | CPA | leads | custo por lead | vendas | receita | ROAS')
@@ -260,7 +268,7 @@ export function buildAbBlock(tests: AbTest[], today: string): string {
     )
     for (const v of t.variants) {
       lines.push(
-        `  • ${v.name}: investimento ${brl(v.spend)}, CTR ${pct(v.impressions > 0 ? (v.clicks / v.impressions) * 100 : null)}, conversões ${num(v.conversions)}, CPA ${brl(div(v.spend, v.conversions))}${t.minSpend && v.spend < t.minSpend ? ' (ainda abaixo do gasto mínimo)' : ''}`,
+        `  • ${v.name}: investimento ${brl(v.spend)}, CTR ${pct(v.impressions > 0 ? (v.clicks / v.impressions) * 100 : null)}, conversões ${num(v.conversions)}, custo por conversão ${brl(ratio(v.spend, v.conversions))}${t.minSpend && v.spend < t.minSpend ? ' (ainda abaixo do gasto mínimo)' : ''}`,
       )
     }
   }
@@ -291,8 +299,9 @@ export interface AuditInput {
   today: string
   plan: string | null
   /** Últimos 7 dias, nível cliente. */
-  last7: { spend: number; conversions: number }
-  cpaGoal: number | null
+  last7: { spend: number; conversions: number; leads: number }
+  /** Meta de custo por lead (metric_type 'cpl'). */
+  cplGoal: number | null
   monthSpendToDate: number
   campaignDays: CampaignDay[] // últimos 21 dias
   overdueClientTasks: Array<{ title: string; due_date: string }>
@@ -327,15 +336,15 @@ export function detectRisks(input: AuditInput): Risk[] {
   const risks: Risk[] = []
   const { today } = input
 
-  // 1. CPA dos últimos 7 dias acima da meta.
-  const cpa7 = div(input.last7.spend, input.last7.conversions)
-  if (input.cpaGoal && cpa7 != null && cpa7 > input.cpaGoal * 1.2) {
-    const over = ((cpa7 - input.cpaGoal) / input.cpaGoal) * 100
+  // 1. Custo por lead dos últimos 7 dias acima da meta de custo por lead.
+  const cpl7 = ratio(input.last7.spend, input.last7.leads)
+  if (input.cplGoal && cpl7 != null && cpl7 > input.cplGoal * 1.2) {
+    const over = ((cpl7 - input.cplGoal) / input.cplGoal) * 100
     risks.push({
       severity: over >= 40 ? 'alta' : 'média',
-      title: 'CPA acima da meta nos últimos 7 dias',
-      evidence: `CPA de 7 dias ${brl(cpa7)} contra meta de ${brl(input.cpaGoal)} (${over.toFixed(0)}% acima).`,
-      action: 'Revisar as campanhas de maior gasto: pausar públicos e termos com CPA alto e reforçar os que convertem abaixo da meta.',
+      title: 'Custo por lead acima da meta nos últimos 7 dias',
+      evidence: `Custo por lead de 7 dias ${brl(cpl7)} (${brl(input.last7.spend)} ÷ ${num(input.last7.leads)} leads) contra meta de ${brl(input.cplGoal)} (${over.toFixed(0)}% acima).`,
+      action: 'Revisar as campanhas de maior gasto: pausar públicos e termos com custo alto e reforçar os que trazem leads abaixo da meta.',
     })
   }
 
@@ -400,13 +409,13 @@ export function detectRisks(input: AuditInput): Risk[] {
 
   // 5. Ritmo de verba x limite do plano.
   const limit = PLAN_MEDIA_LIMIT[input.plan ?? '']
-  const [y, m, d] = today.split('-').map(Number)
-  const daysInMonth = new Date(y, m, 0).getDate()
-  // Ritmo = média diária dos últimos 7 dias (não o gasto do mês ÷ dias, que
-  // no começo do mês transforma 1 dia forte no mês inteiro).
+  // Projeção do módulo único: gasto até hoje + ritmo dos últimos 7 dias, e só
+  // a partir do 7º dia do mês (antes disso não se projeta).
+  const monthNow = monthPeriod(today, today)
   const dailyPace = input.last7.spend / 7
-  const projection = input.monthSpendToDate + dailyPace * (daysInMonth - d)
-  if (limit && input.monthSpendToDate > 0 && projection > limit) {
+  const projection = projectedMonthSpend(input.monthSpendToDate, input.last7.spend, monthNow)
+  const d = monthNow.daysElapsed
+  if (limit && projection != null && input.monthSpendToDate > 0 && projection > limit) {
     risks.push({
       severity: 'alta',
       title: 'Verba do mês projeta passar do limite do plano',

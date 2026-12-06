@@ -82,6 +82,8 @@
 //                                          possível, 0 ou 2+ encontrados)
 //   POST .../integrations/select-agency-business  { business_id }  (só admin)
 
+import { checkMetricAlerts, refreshClientCaches } from '../_shared/metrics-jobs.ts'
+import { metaConversionTotal, type MetaAction } from '../_shared/meta-conversions.ts'
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { timingSafeEqual } from 'node:crypto'
 import { parseSiteFormBody, toSiteFormLead } from './site-form.ts'
@@ -1685,10 +1687,9 @@ async function syncConnection(supabase: SupabaseClient, connection: SyncableConn
       if (!accountName && row.account_name) accountName = row.account_name as string
       const date = row.date_start as string | undefined
       if (!date) continue
-      const actions = (row.actions ?? []) as Array<{ value?: string }>
-      const actionValues = (row.action_values ?? []) as Array<{ value?: string }>
-      const conversions = actions.reduce((sum, a) => sum + Number(a.value ?? 0), 0)
-      const conversionValue = actionValues.reduce((sum, a) => sum + Number(a.value ?? 0), 0)
+      // Só ações de conversão, cada família uma vez (../_shared/meta-conversions.ts).
+      const conversions = metaConversionTotal(row.actions as MetaAction[] | undefined)
+      const conversionValue = metaConversionTotal(row.action_values as MetaAction[] | undefined)
       const spend = Number(row.spend ?? 0)
       const clicks = Number(row.inline_link_clicks ?? 0)
       const impressions = Number(row.impressions ?? 0)
@@ -1754,23 +1755,10 @@ async function syncConnection(supabase: SupabaseClient, connection: SyncableConn
   }
 
   const clientId = (connection.digital_assets as unknown as { client_id: string }).client_id
-  const rows = Array.from(byDate.entries()).map(([date, m]) => ({
-    client_id: clientId,
-    snapshot_date: date,
-    spend: m.spend,
-    clicks: m.clicks,
-    impressions: m.impressions,
-    conversions: m.conversions,
-    channel: connection.provider,
-  }))
-
-  if (rows.length > 0) {
-    const { error: upsertError } = await supabase
-      .from('performance_snapshots')
-      .upsert(rows, { onConflict: 'client_id,channel,snapshot_date' })
-    if (upsertError) return dbSyncError('syncConnection: upsert performance_snapshots', upsertError)
-  }
-
+  // Dado-base único: por campanha e por dia (o total da conta é a soma das
+  // campanhas, calculada pelo módulo de métricas). A tabela por conta
+  // (performance_snapshots) não existe mais — com 2 contas no mesmo canal,
+  // uma sobrescrevia a outra.
   const campaignRows = Array.from(byCampaign.values()).map((c) => ({
     connection_id: connection.id,
     external_campaign_id: c.campaignId,
@@ -1802,7 +1790,7 @@ async function syncConnection(supabase: SupabaseClient, connection: SyncableConn
     .update({ last_synced_at: new Date().toISOString(), ...(accountName ? { external_account_name: accountName } : {}) })
     .eq('id', connection.id)
 
-  return { ok: true, syncedDays: rows.length }
+  return { ok: true, syncedDays: byDate.size }
 }
 
 type FormQuestionRow = {
@@ -2085,8 +2073,12 @@ async function handleSync(req: Request) {
   // do front-end chama essa rota, não /sync-all (só o cron chama essa
   // outra, protegida por segredo) — sem essa chamada aqui, os
   // limiares de métrica nunca eram checados num teste manual.
-  const { error: thresholdError } = await supabase.rpc('check_metric_alert_thresholds')
-  if (thresholdError) await logServerError('integrations', 'handleSync: checar limiares de métrica', thresholdError)
+  try {
+    await refreshClientCaches(supabase)
+    await checkMetricAlerts(supabase)
+  } catch (thresholdError) {
+    await logServerError('integrations', 'handleSync: recalcular metas e limiares de métrica', thresholdError)
+  }
 
   // Fase 32 — mesma lógica: checa se alguma campanha vinculada mudou
   // de estado (pausada/removida) ou teve o orçamento alterado
@@ -2255,8 +2247,7 @@ async function handleListAdGroups(req: Request, url: URL) {
     for (const row of (adSetInsightsBody.data ?? []) as Array<Record<string, unknown>>) {
       const id = row.adset_id as string | undefined
       if (!id) continue
-      const actions = (row.actions ?? []) as Array<{ value?: string }>
-      const conversions = actions.reduce((sum, a) => sum + Number(a.value ?? 0), 0)
+      const conversions = metaConversionTotal(row.actions as MetaAction[] | undefined)
       const acc = byAdSet.get(id) ?? { id, name: (row.adset_name as string | undefined) ?? id, status: '', spend: 0, clicks: 0, impressions: 0, conversions: 0 }
       acc.spend += Number(row.spend ?? 0)
       acc.clicks += Number(row.inline_link_clicks ?? 0)
@@ -2746,8 +2737,12 @@ async function handleSyncAll(req: Request) {
   // Fase 21.2: confere os limiares de métrica configurados por cliente
   // logo depois do sync, já que é quando o dado novo chega — não
   // derruba a resposta do sync se falhar, só loga.
-  const { error: thresholdError } = await supabase.rpc('check_metric_alert_thresholds')
-  if (thresholdError) await logServerError('integrations', 'handleSyncAll: checar limiares de métrica', thresholdError)
+  try {
+    await refreshClientCaches(supabase)
+    await checkMetricAlerts(supabase)
+  } catch (thresholdError) {
+    await logServerError('integrations', 'handleSyncAll: recalcular metas e limiares de métrica', thresholdError)
+  }
 
   // Fase 32 — idem: checa mudança de estado de campanha vinculada
   // (pausada/removida/orçamento) a cada rodada do cron também.

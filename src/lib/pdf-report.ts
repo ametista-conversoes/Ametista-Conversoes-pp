@@ -4,24 +4,13 @@ import type { ChannelBreakdown } from '@/components/charts/SpendRevenueBarChart'
 import type { ClientRecord, ManagerAnalysisRecord, SmartGoalRecord } from '@/hooks/useClientPortalData'
 import { formatCurrency, formatDate, formatMultiplier, formatNumber, formatPercent } from '@/lib/format'
 import { goalProgressPercent, isLowerBetterMetric } from '@/lib/goal-progress'
+import type { Metrics } from '@/lib/metrics'
 
+/** Números do relatório: SEMPRE o `Metrics` do módulo único (o mesmo
+ * objeto que a tela de Relatórios mostra) + o Health Score atual. */
 export interface MonthlyReportPdfData {
-  spend: number | null
-  revenue: number | null
-  monthlyFee: number | null
-  roas: number | null
-  cpa: number | null
-  ctr: number | null
-  cpc: number | null
-  clicks: number | null
-  impressions: number | null
-  conversions: number | null
-  health_score: number | null
-  // Fase 48.2/48.3 — leads/vendas reais do mês (form_responses + manual_leads).
-  leads: number | null
-  sales: number | null
-  costPerLead: number | null
-  leadToSaleRate: number | null
+  metrics: Metrics
+  healthScore: number | null
 }
 
 export interface MonthlyReportPdfOptions {
@@ -39,7 +28,7 @@ export interface MonthlyReportPdfOptions {
   /** Mesmos dados do mês anterior, pra coluna "vs. período anterior".
    * `undefined` omite a coluna inteira (sem dado pra comparar, ex:
    * primeiro mês do cliente); `null`/campos `null` mostram "—". */
-  previousPeriod?: MonthlyReportPdfData | null
+  previousPeriod?: Metrics | null
   /** Análise do Gestor publicada que cobre esse período, se houver —
    * a seção só aparece quando existe uma (Fase 48.8). */
   managerAnalysis?: ManagerAnalysisRecord | null
@@ -99,7 +88,7 @@ const STATUS_GERAL_LABELS: Record<string, string> = {
   fora_do_alvo: 'Fora do alvo',
 }
 
-interface MetricRow {
+export interface MetricRow {
   label: string
   value: string
   /** Presente só nas métricas que entram na comparação "vs. período
@@ -107,6 +96,37 @@ interface MetricRow {
    * variação %. */
   current?: number | null
   previous?: number | null
+}
+
+/** Linhas da tabela "Métricas do mês" — exportada pra o teste de
+ * consistência conferir que o PDF mostra exatamente o `Metrics` da tela. */
+export function pdfMetricRows(m: Metrics, prev: Metrics | null | undefined, healthScore: number | null, showLeadMetrics: boolean): MetricRow[] {
+  const rows: MetricRow[] = [
+    { label: 'Investimento em mídia', value: formatCurrency(m.spend), current: m.spend, previous: prev?.spend },
+    { label: 'Mensalidade da agência', value: formatCurrency(m.agencyFee) },
+    { label: 'Gasto total', value: formatCurrency(m.totalCost) },
+    { label: m.revenueEstimated ? 'Receita estimada' : 'Receita', value: formatCurrency(m.revenue), current: m.revenue, previous: prev?.revenue },
+    { label: 'Resultado estimado', value: formatCurrency(m.estimatedResult) },
+    { label: 'ROAS', value: formatMultiplier(m.roas), current: m.roas, previous: prev?.roas },
+    { label: 'CPA (custo por venda)', value: formatCurrency(m.cpa), current: m.cpa, previous: prev?.cpa },
+    { label: 'Custo por conversão', value: formatCurrency(m.costPerConversion), current: m.costPerConversion, previous: prev?.costPerConversion },
+    { label: 'CPC', value: formatCurrency(m.cpc), current: m.cpc, previous: prev?.cpc },
+    { label: 'CTR', value: formatPercent(m.ctr), current: m.ctr, previous: prev?.ctr },
+    { label: 'Cliques', value: formatNumber(m.clicks) },
+    { label: 'Impressões', value: formatNumber(m.impressions) },
+    { label: 'Conversões (plataformas)', value: formatNumber(m.conversions), current: m.conversions, previous: prev?.conversions },
+    { label: 'Health Score', value: formatNumber(healthScore) },
+  ]
+  if (showLeadMetrics) {
+    rows.push(
+      { label: 'Leads', value: formatNumber(m.leads), current: m.leads, previous: prev?.leads },
+      { label: 'Custo por lead', value: formatCurrency(m.costPerLead), current: m.costPerLead, previous: prev?.costPerLead },
+      { label: 'Vendas', value: formatNumber(m.sales), current: m.sales, previous: prev?.sales },
+      // "→" sai corrompido ("!'") nas fontes padrão do jsPDF (WinAnsi).
+      { label: 'Taxa lead -> venda', value: formatPercent(m.leadToSale) },
+    )
+  }
+  return rows
 }
 
 /** Fase 21.3/21.3b/21.3c/48.3/48.12 — monta e baixa o PDF do
@@ -135,8 +155,7 @@ export function generateMonthlyReportPdf(
   // Mesma fórmula do FinancialSummaryCard (aba Financeiro) — Resultado
   // estimado desconta a mensalidade da agência, não só o investimento
   // em mídia.
-  const totalCost = (data.spend ?? 0) + (data.monthlyFee ?? 0)
-  const profit = data.revenue != null ? data.revenue - totalCost : null
+  const m = data.metrics
 
   /** Pula pra próxima página se a próxima linha não couber — os
    * blocos do relatório podem crescer bastante (tendência diária,
@@ -230,32 +249,7 @@ export function generateMonthlyReportPdf(
   resetBodyStyle()
 
   // ---- Métricas do mês ----
-  const metricRows: MetricRow[] = [
-    { label: 'Investimento em mídia', value: formatCurrency(data.spend), current: data.spend, previous: prev?.spend },
-    { label: 'Mensalidade da agência', value: formatCurrency(data.monthlyFee) },
-    { label: 'Gasto total', value: formatCurrency(totalCost) },
-    { label: 'Receita', value: formatCurrency(data.revenue), current: data.revenue, previous: prev?.revenue },
-    { label: 'Resultado', value: formatCurrency(profit) },
-    { label: 'ROAS', value: formatMultiplier(data.roas), current: data.roas, previous: prev?.roas },
-    { label: 'CPA', value: formatCurrency(data.cpa), current: data.cpa, previous: prev?.cpa },
-    { label: 'CPC', value: formatCurrency(data.cpc), current: data.cpc, previous: prev?.cpc },
-    { label: 'CTR', value: formatPercent(data.ctr), current: data.ctr, previous: prev?.ctr },
-    { label: 'Cliques', value: formatNumber(data.clicks) },
-    { label: 'Impressões', value: formatNumber(data.impressions) },
-    { label: 'Conversões', value: formatNumber(data.conversions), current: data.conversions, previous: prev?.conversions },
-    { label: 'Health Score', value: formatNumber(data.health_score) },
-  ]
-  if (showLeadMetrics) {
-    metricRows.push(
-      { label: 'Leads', value: formatNumber(data.leads), current: data.leads, previous: prev?.leads },
-      { label: 'Custo por lead', value: formatCurrency(data.costPerLead) },
-      { label: 'Vendas', value: formatNumber(data.sales), current: data.sales, previous: prev?.sales },
-      // "→" sai corrompido ("!'") nas fontes padrão do jsPDF (WinAnsi,
-      // sem esse glifo) — troca só aqui pro PDF; a tela usa o label com
-      // seta normal (renderiza bem em HTML/CSS).
-      { label: 'Taxa lead -> venda', value: formatPercent(data.leadToSaleRate) },
-    )
-  }
+  const metricRows = pdfMetricRows(m, prev, data.healthScore, showLeadMetrics)
 
   sectionTitle('Métricas do mês')
   tableHeader([
@@ -268,9 +262,9 @@ export function generateMonthlyReportPdf(
     zebraRow(i, 7.5, 5.3)
     doc.setTextColor(...COLOR_TEXT)
     doc.text(row.label, MARGIN_X + 2, y)
-    if (row.label === 'Health Score' && data.health_score != null) {
+    if (row.label === 'Health Score' && data.healthScore != null) {
       doc.setFont('helvetica', 'bold')
-      doc.setTextColor(...healthScoreColor(data.health_score))
+      doc.setTextColor(...healthScoreColor(data.healthScore))
     }
     doc.text(row.value, 100, y)
     resetBodyStyle()
@@ -289,10 +283,12 @@ export function generateMonthlyReportPdf(
   doc.setFontSize(8.5)
   doc.setTextColor(...COLOR_GRAY_TEXT)
   const footnoteLines = doc.splitTextToSize(
-    'Receita = vendas do mês informadas pelo cliente x Ticket Médio (em branco se as vendas do mês não foram ' +
-      // "−" (sinal de menos tipográfico) também sai corrompido no PDF —
-      // hífen normal em vez disso.
-      'informadas). Resultado = Receita - Gasto total.',
+    // "−" (sinal de menos tipográfico) sai corrompido no PDF — hífen normal.
+    (m.revenueEstimated
+      ? 'Receita estimada = vendas do mês x Ticket Médio. '
+      : 'Receita = valor de conversão informado pelas plataformas. ') +
+      'Resultado estimado = Receita - Gasto total (estimativa: não considera impostos nem outros custos). ' +
+      'CPA = Investimento / Vendas. Custo por conversão = Investimento / Conversões das plataformas.',
     CONTENT_WIDTH,
   )
   doc.text(footnoteLines, MARGIN_X, y)
@@ -306,9 +302,9 @@ export function generateMonthlyReportPdf(
     tableHeader([
       { label: 'CANAL', x: MARGIN_X },
       { label: 'INVESTIMENTO', x: 55 },
-      { label: 'RECEITA (EST.)', x: 95 },
+      { label: m.revenueEstimated ? 'RECEITA (EST.)' : 'RECEITA', x: 95 },
       { label: 'CONVERSÕES', x: 145 },
-      { label: 'CPA', x: 175 },
+      { label: 'CUSTO/CONV.', x: 175 },
     ])
     doc.setFontSize(9.5)
     channelBreakdown.forEach((row, i) => {
@@ -319,7 +315,7 @@ export function generateMonthlyReportPdf(
       doc.text(formatCurrency(row.investimento), 55, y)
       doc.text(formatCurrency(row.receita), 95, y)
       doc.text(row.conversoes != null ? formatNumber(row.conversoes) : '—', 145, y)
-      doc.text(row.cpa != null ? formatCurrency(row.cpa) : '—', 175, y)
+      doc.text(row.custoPorConversao != null ? formatCurrency(row.custoPorConversao) : '—', 175, y)
       y += 7
     })
     resetBodyStyle()
@@ -332,7 +328,6 @@ export function generateMonthlyReportPdf(
     tableHeader([
       { label: 'DATA', x: MARGIN_X },
       { label: 'INVESTIMENTO', x: 90 },
-      { label: 'RECEITA', x: 140 },
     ])
     doc.setFontSize(9.5)
     trendData.forEach((point, i) => {
@@ -341,7 +336,6 @@ export function generateMonthlyReportPdf(
       doc.setTextColor(...COLOR_TEXT)
       doc.text(formatDate(point.date), MARGIN_X + 2, y)
       doc.text(formatCurrency(point.investimento), 90, y)
-      doc.text(formatCurrency(point.receita), 140, y)
       y += 7
     })
     resetBodyStyle()

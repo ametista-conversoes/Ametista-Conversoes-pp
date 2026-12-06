@@ -14,7 +14,8 @@ import { ProductivityGauge } from '@/components/admin/ProductivityGauge'
 import { RecentIncidentsList } from '@/components/admin/RecentIncidentsList'
 import { KpiCard } from '@/components/dashboard/KpiCard'
 import { MetricDetailDialog } from '@/components/dashboard/MetricDetailDialog'
-import { useAllClients, useAllIncidents, useAllProjects, useAllTasks, useExecutiveKpiHistory } from '@/hooks/useManagerPortalData'
+import { useAllClients, useAllIncidents, useAllTasks, useExecutiveKpiHistory } from '@/hooks/useManagerPortalData'
+import { useMonthSpendByClient } from '@/hooks/useMetrics'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/format'
 import { kpiDescriptions } from '@/lib/kpi-descriptions'
 import { buildExecutiveMetricSeries, computeExecutiveKpis, type ExecutiveMetricField } from '@/lib/manager-metrics'
@@ -29,7 +30,8 @@ export default function DashboardExecutivo() {
   const { data: clients, isLoading: loadingClients } = useAllClients()
   const { data: incidents, isLoading: loadingIncidents } = useAllIncidents()
   const { data: tasks, isLoading: loadingTasks } = useAllTasks()
-  const { data: projects, isLoading: loadingProjects } = useAllProjects()
+  const activeRealIds = (clients ?? []).filter((c) => !c.is_demo && c.status === 'active').map((c) => c.id)
+  const { data: monthSpend, isLoading: loadingProjects } = useMonthSpendByClient(activeRealIds)
   const { data: kpiHistory } = useExecutiveKpiHistory()
   const [selectedMetric, setSelectedMetric] = useState<ExecutiveMetricField | null>(null)
 
@@ -43,9 +45,8 @@ export default function DashboardExecutivo() {
   const demoClientIds = new Set((clients ?? []).filter((c) => c.is_demo).map((c) => c.id))
   const realIncidents = (incidents ?? []).filter((i) => !demoClientIds.has(i.client_id))
   const realTasks = (tasks ?? []).filter((t) => !demoClientIds.has(t.client_id))
-  const realProjects = (projects ?? []).filter((p) => !demoClientIds.has(p.client_id))
 
-  const kpis = computeExecutiveKpis(realClients, realIncidents, realTasks, realProjects)
+  const kpis = computeExecutiveKpis(realClients, realIncidents, realTasks, monthSpend ?? new Map())
 
   const metricConfigs: Record<ExecutiveMetricField, MetricDetailConfig> = {
     mrr_total: { label: 'MRR Total', currentValue: kpis.mrrTotal, formatValue: formatCurrency },

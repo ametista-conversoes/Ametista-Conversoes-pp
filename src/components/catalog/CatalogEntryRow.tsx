@@ -197,7 +197,7 @@ function CatalogEntryTestResult({ campaignLinkId }: { campaignLinkId: string }) 
 
   return (
     <div className="grid grid-cols-3 gap-2 text-xs">
-      <ResultTile label="CPA" value={formatCurrency(result.cpa)} beats={result.beatsCpa} />
+      <ResultTile label="Custo/conv." value={formatCurrency(result.costPerConversion)} beats={result.beatsCostPerConversion} />
       <ResultTile label="CTR" value={formatPercent(result.ctr)} beats={result.beatsCtr} />
       <ResultTile label="Tx. Conversão" value={formatPercent(result.conversionRate)} beats={result.beatsConversionRate} />
     </div>

@@ -6,10 +6,10 @@ import type { AdTotals } from '@/lib/ad-goal-metrics'
 import { isAutoGoalMetric } from '@/lib/goal-progress'
 import { aggregateAudienceInsights, type AudienceRawResponse } from '@/lib/audience-insights'
 import { fetchLinkedClientAccounts, linkClientAccount, resendClientInvite, unlinkClientAccount } from '@/lib/client-access'
-import type { PerformanceSnapshotRecord } from '@/hooks/useClientPortalData'
 import { disconnectIntegration, listAdGroups, listCampaignInsights, type ExternalAdGroup } from '@/lib/integrations'
 import type { ClientHealthScoreSnapshotRecord, ExecutiveKpiSnapshotRecord } from '@/lib/manager-metrics'
-import { computeRateMetrics } from '@/lib/metrics'
+import { rateMetrics } from '@/lib/metrics'
+import { attachLiveGoalValues } from '@/hooks/useMetrics'
 import { fetchLatestUpdatedAt, latestOf } from '@/lib/nav-activity'
 import type { RecurrenceInterval } from '@/lib/recurrence'
 import { severityRank } from '@/lib/status-styles'
@@ -22,7 +22,6 @@ export interface ManagerClientRecord {
   email: string | null
   status: string
   plan: string | null
-  monthly_fee: number | null
   health_score: number | null
   phone: string | null
   logo_url: string | null
@@ -37,6 +36,8 @@ export interface ManagerClientRecord {
   /** Fase 50.A — cliente fictício de demonstração: nunca entra nos KPIs
    * da agência, nunca é tocado por sincronização real nem notificação. */
   is_demo: boolean
+  /** Data da contratação (1ª mensalidade; as seguintes vencem dia 20). */
+  contract_start_date: string | null
 }
 
 export interface ManagerIncidentRecord {
@@ -155,7 +156,6 @@ export interface UpdateClientDetailsInput {
   company: string | null
   email: string | null
   plan: string | null
-  monthly_fee: number | null
   phone: string | null
   logo_url: string | null
   renewal_date: string | null
@@ -897,7 +897,7 @@ export interface CampaignPerformance {
   clicks: number
   impressions: number
   conversions: number
-  cpa: number | null
+  costPerConversion: number | null
   ctr: number | null
   cpc: number | null
   conversionRate: number | null
@@ -994,7 +994,7 @@ async function fetchCampaignPerformance(links: CampaignLinkRef[]): Promise<Campa
 
   return {
     ...totals,
-    ...computeRateMetrics(totals.spend, totals.clicks, totals.impressions, totals.conversions),
+    ...rateMetrics(totals.spend, totals.clicks, totals.impressions, totals.conversions),
     searchRankLostImpressionShare: average(rows.map((r) => r.search_rank_lost_impression_share)),
     searchBudgetLostImpressionShare: average(rows.map((r) => r.search_budget_lost_impression_share)),
     budgetAmount: knownBudgets.length > 0 ? knownBudgets.reduce((sum, b) => sum + b, 0) : null,
@@ -1031,7 +1031,7 @@ export function useCampaignVariantPerformances(links: ProjectCampaignLink[]) {
 }
 
 export interface AdGroupPerformance extends ExternalAdGroup {
-  cpa: number | null
+  costPerConversion: number | null
   ctr: number | null
   cpc: number | null
   conversionRate: number | null
@@ -1040,7 +1040,7 @@ export interface AdGroupPerformance extends ExternalAdGroup {
 /** Grupos de anúncio da campanha vinculada a um projeto (aba "Grupos de
  * Anúncios") — busca ao vivo (sem histórico salvo), últimos 30 dias.
  * CTR/CPC/Taxa de Conversão calculados aqui a partir dos números brutos
- * que a Edge Function devolve (mesma fórmula de `computeRateMetrics`
+ * que a Edge Function devolve (mesma fórmula de `rateMetrics`
  * usada pra conta/campanha, pra nunca destoar). */
 export function useAdGroups(connectionId: string | null, campaignId: string | null) {
   return useQuery({
@@ -1049,7 +1049,7 @@ export function useAdGroups(connectionId: string | null, campaignId: string | nu
       const adGroups = await listAdGroups(connectionId as string, campaignId as string)
       return adGroups.map((a) => ({
         ...a,
-        ...computeRateMetrics(a.spend, a.clicks, a.impressions, a.conversions),
+        ...rateMetrics(a.spend, a.clicks, a.impressions, a.conversions),
       })) as AdGroupPerformance[]
     },
     enabled: !!connectionId && !!campaignId,
@@ -1569,10 +1569,10 @@ export interface CampaignLinkTestResult {
   eligible: boolean
   hasEnoughVariants: boolean
   spend: number
-  cpa: number | null
+  costPerConversion: number | null
   ctr: number | null
   conversionRate: number | null
-  beatsCpa: boolean | null
+  beatsCostPerConversion: boolean | null
   beatsCtr: boolean | null
   beatsConversionRate: boolean | null
 }
@@ -1626,7 +1626,7 @@ export function useCampaignLinkTestResult(campaignLinkId: string | null) {
         const known = values.filter((v): v is number => v != null)
         return known.length > 0 ? known.reduce((sum, v) => sum + v, 0) / known.length : null
       }
-      const avgCpa = average(eligiblePerformances.map((p) => p.performance.cpa))
+      const avgCostPerConversion = average(eligiblePerformances.map((p) => p.performance.costPerConversion))
       const avgCtr = average(eligiblePerformances.map((p) => p.performance.ctr))
       const avgConversionRate = average(eligiblePerformances.map((p) => p.performance.conversionRate))
       const hasEnoughVariants = eligiblePerformances.length >= 2
@@ -1644,10 +1644,10 @@ export function useCampaignLinkTestResult(campaignLinkId: string | null) {
         eligible,
         hasEnoughVariants,
         spend: mineSpend,
-        cpa: mine?.performance.cpa ?? null,
+        costPerConversion: mine?.performance.costPerConversion ?? null,
         ctr: mine?.performance.ctr ?? null,
         conversionRate: mine?.performance.conversionRate ?? null,
-        beatsCpa: beats(mine?.performance.cpa, avgCpa, true),
+        beatsCostPerConversion: beats(mine?.performance.costPerConversion, avgCostPerConversion, true),
         beatsCtr: beats(mine?.performance.ctr, avgCtr, false),
         beatsConversionRate: beats(mine?.performance.conversionRate, avgConversionRate, false),
       }
@@ -3302,13 +3302,9 @@ export interface ManagerSmartGoalRecord {
   client: { name: string } | null
 }
 
-/** Fase 54 — recalcula agora (mês corrente) o valor atual das metas
- * automáticas do cliente, sem esperar o pg_cron da hora seguinte. Falha
- * aqui não desfaz a meta salva: o cron corrige na próxima hora. */
-async function refreshClientGoals(clientId: string) {
-  const { error } = await supabase.rpc('refresh_smart_goals_from_ads', { p_client_id: clientId })
-  if (error) console.error('refresh_smart_goals_from_ads', error)
-}
+/** Metas automáticas são calculadas ao vivo pelo módulo de métricas na
+ * leitura (`attachLiveGoalValues`); salvar não precisa recalcular nada. */
+async function refreshClientGoals(_clientId: string) {}
 
 export function useAllSmartGoals() {
   return useQuery({
@@ -3320,7 +3316,7 @@ export function useAllSmartGoals() {
         .order('target_date', { ascending: true, nullsFirst: false })
         .order('created_at', { ascending: false })
       if (error) throw error
-      return data as unknown as ManagerSmartGoalRecord[]
+      return attachLiveGoalValues(data as unknown as ManagerSmartGoalRecord[])
     },
   })
 }
@@ -3833,7 +3829,6 @@ export interface NewClientInput {
   email: string | null
   status: string
   plan: string | null
-  monthly_fee: number | null
 }
 
 export function useCreateClient() {
@@ -3852,26 +3847,6 @@ export function useCreateClient() {
   })
 }
 
-// Fase 23b — mesmo dado que `usePerformanceSnapshots` já busca pro
-// cliente logado (Portal Cliente), só que aqui pra um client_id
-// arbitrário (Central de Informações do Cliente, Portal Gestor) —
-// mesmas fórmulas (aggregateSnapshotKpis/buildMetricSeries) valem
-// pros dois, pra nunca mostrar número diferente do lado do cliente.
-export function useClientPerformanceSnapshots(clientId: string | null) {
-  return useQuery({
-    queryKey: ['client-performance-snapshots', clientId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('performance_snapshots')
-        .select('*')
-        .eq('client_id', clientId as string)
-        .order('snapshot_date', { ascending: true })
-      if (error) throw error
-      return data as PerformanceSnapshotRecord[]
-    },
-    enabled: !!clientId,
-  })
-}
 
 // Fase 23 — histórico diário dos 8 KPIs do Dashboard Executivo
 // (executive_kpi_snapshots, capturado por cron), pro clique-pra-detalhe

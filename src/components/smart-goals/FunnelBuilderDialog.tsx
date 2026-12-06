@@ -28,7 +28,7 @@ import {
   type FunnelMode,
 } from '@/lib/funnel'
 import { formatGoalValue } from '@/lib/goal-progress'
-import { computeRateMetrics } from '@/lib/metrics'
+import { rateMetrics } from '@/lib/metrics'
 import { smartGoalMetricLabels } from '@/lib/status-styles'
 
 const optionalNumber = z
@@ -38,7 +38,7 @@ const optionalNumber = z
 const funnelSchema = z.object({
   budget: optionalNumber,
   salesGoal: optionalNumber,
-  cpa: optionalNumber,
+  cpl: optionalNumber,
   ctr: optionalNumber,
   conversionRate: optionalNumber,
   qualificationRate: optionalNumber,
@@ -52,7 +52,7 @@ type FunnelField = keyof FunnelValues
 const EMPTY: FunnelValues = {
   budget: '',
   salesGoal: '',
-  cpa: '',
+  cpl: '',
   ctr: '',
   conversionRate: '',
   qualificationRate: '',
@@ -63,7 +63,7 @@ const EMPTY: FunnelValues = {
 const FIELD_LABELS: Record<FunnelField, string> = {
   budget: 'Verba mensal (R$)',
   salesGoal: 'Meta de vendas no mês',
-  cpa: 'CPA-alvo (R$)',
+  cpl: 'Custo por lead alvo (R$)',
   ctr: 'CTR esperado (%)',
   conversionRate: 'Taxa de conversão — clique → lead (%)',
   qualificationRate: 'Taxa de qualificação — lead → qualificado (%)',
@@ -110,7 +110,7 @@ export function FunnelBuilderDialog({ goals, defaultClientId }: FunnelBuilderDia
 
   const clientGoals = useMemo(() => goals.filter((g) => g.client_id === clientId), [goals, clientId])
   const realRates = adTotals.data?.hasLinkedCampaigns
-    ? computeRateMetrics(adTotals.data.spend, adTotals.data.clicks, adTotals.data.impressions, adTotals.data.conversions)
+    ? rateMetrics(adTotals.data.spend, adTotals.data.clicks, adTotals.data.impressions, adTotals.data.conversions)
     : null
 
   // Pré-preenche uma vez por cliente, quando os dados terminam de carregar.
@@ -130,7 +130,7 @@ export function FunnelBuilderDialog({ goals, defaultClientId }: FunnelBuilderDia
     const counts = leadCounts.data
     pick('budget', [[target('orcamento'), 'meta SMART'], [totals.hasLinkedCampaigns ? totals.spend : null, 'gasto real (30 dias)']])
     pick('salesGoal', [[target('vendas'), 'meta SMART']])
-    pick('cpa', [[target('cpa'), 'meta SMART'], [realRates?.cpa, 'real (30 dias)']])
+    pick('cpl', [[target('cpl'), 'meta SMART'], [realRates?.costPerConversion, 'real (30 dias)']])
     pick('ctr', [[target('ctr'), 'meta SMART'], [realRates?.ctr, 'real (30 dias)']])
     pick('conversionRate', [[target('taxa_conversao'), 'meta SMART'], [realRates?.conversionRate, 'real (30 dias)']])
     pick('qualificationRate', [[counts.total > 0 ? Math.min(100, (counts.qualificados / counts.total) * 100) : null, 'histórico de leads']])
@@ -145,7 +145,7 @@ export function FunnelBuilderDialog({ goals, defaultClientId }: FunnelBuilderDia
     mode,
     budget: toNumber(values.budget),
     salesGoal: toNumber(values.salesGoal),
-    cpa: toNumber(values.cpa) ?? 0,
+    cpl: toNumber(values.cpl) ?? 0,
     ctr: toNumber(values.ctr) ?? 0,
     conversionRate: toNumber(values.conversionRate) ?? 0,
     qualificationRate: toNumber(values.qualificationRate),
@@ -154,7 +154,7 @@ export function FunnelBuilderDialog({ goals, defaultClientId }: FunnelBuilderDia
   }
   const result = computeFunnel(inputs)
   const targets = result ? funnelGoalTargets(inputs, result) : null
-  const requiredRate = requiredConversionRate(inputs.cpa, realRates?.cpc ?? null)
+  const requiredRate = requiredConversionRate(inputs.cpl, realRates?.cpc ?? null)
 
   const realValue = (metric: FunnelGoalMetric): number | null => {
     if (!adTotals.data?.hasLinkedCampaigns) return null
@@ -218,7 +218,7 @@ export function FunnelBuilderDialog({ goals, defaultClientId }: FunnelBuilderDia
 
   const visibleFields: FunnelField[] = [
     mode === 'verba' ? 'budget' : 'salesGoal',
-    'cpa',
+    'cpl',
     'ctr',
     'conversionRate',
     'qualificationRate',
@@ -301,7 +301,7 @@ export function FunnelBuilderDialog({ goals, defaultClientId }: FunnelBuilderDia
                 <div className="flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-300">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>
-                    Com o CPC real dos últimos 30 dias ({formatGoalValue('cpa', realRates?.cpc)}), esse CPA-alvo exige
+                    Com o CPC real dos últimos 30 dias ({formatGoalValue('cpa', realRates?.cpc)}), esse custo por lead alvo exige
                     taxa de conversão de {formatGoalValue('taxa_conversao', requiredRate)} — o funil considera{' '}
                     {formatGoalValue('taxa_conversao', inputs.conversionRate)}. Ou o CPC precisa cair para até{' '}
                     {formatGoalValue('cpa', result?.impliedCpc)}.
@@ -349,7 +349,7 @@ export function FunnelBuilderDialog({ goals, defaultClientId }: FunnelBuilderDia
                 </div>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  Preencha {mode === 'verba' ? 'a verba' : 'a meta de vendas e os leads p/ fechar 1 venda'}, o CPA-alvo, o CTR
+                  Preencha {mode === 'verba' ? 'a verba' : 'a meta de vendas e os leads p/ fechar 1 venda'}, o custo por lead alvo, o CTR
                   e a taxa de conversão para calcular o funil.
                 </p>
               )}

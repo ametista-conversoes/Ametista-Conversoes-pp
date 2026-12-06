@@ -81,7 +81,8 @@ import {
   useUpdateProject,
 } from '@/hooks/useManagerPortalData'
 import { CASSIE_MODES, type CassieMode } from '@/lib/cassie-modes'
-import { formatDate, formatDateTime } from '@/lib/format'
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
+import { isPlanKey, nextFeeDueDate, PLAN_MONTHLY_FEE } from '@/lib/metrics'
 import { formatGoalValue, goalProgressPercent, isLowerBetterMetric } from '@/lib/goal-progress'
 import { getClientRiskDetails } from '@/lib/client-risk'
 import { effectiveActivityCompleted, isCompletionStale, recurrenceShortLabels, type RecurrenceInterval } from '@/lib/recurrence'
@@ -149,7 +150,6 @@ export default function ClientDetail() {
   const [company, setCompany] = useState<string | null>(null)
   const [email, setEmail] = useState<string | null>(null)
   const [plan, setPlan] = useState<string | null>(null)
-  const [monthlyFee, setMonthlyFee] = useState<string | null>(null)
   const [phone, setPhone] = useState<string | null>(null)
   const [renewalDate, setRenewalDate] = useState<string | null>(null)
   const [notes, setNotes] = useState<string | null>(null)
@@ -178,7 +178,6 @@ export default function ClientDetail() {
   const companyValue = company ?? client.company ?? ''
   const emailValue = email ?? client.email ?? ''
   const planValue = plan ?? client.plan ?? ''
-  const monthlyFeeValue = monthlyFee ?? (client.monthly_fee != null ? String(client.monthly_fee) : '')
   const phoneValue = phone ?? client.phone ?? ''
   const renewalDateValue = renewalDate ?? client.renewal_date ?? ''
   const notesValue = notes ?? client.internal_notes ?? ''
@@ -197,7 +196,6 @@ export default function ClientDetail() {
         company: client.company,
         email: client.email,
         plan: client.plan,
-        monthly_fee: client.monthly_fee,
         phone: client.phone,
         logo_url: url,
         renewal_date: client.renewal_date,
@@ -223,7 +221,6 @@ export default function ClientDetail() {
         company: companyValue.trim() ? companyValue.trim() : null,
         email: emailValue.trim() ? emailValue.trim() : null,
         plan: planValue.trim() ? planValue.trim() : null,
-        monthly_fee: monthlyFeeValue.trim() ? Number(monthlyFeeValue) : null,
         phone: phoneValue.trim() ? phoneValue.trim() : null,
         logo_url: client.logo_url,
         renewal_date: renewalDateValue.trim() ? renewalDateValue : null,
@@ -407,16 +404,17 @@ export default function ClientDetail() {
                 </Select>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="shrink-0 text-muted-foreground">Mensalidade</span>
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="0,00"
-                  value={monthlyFeeValue}
-                  onChange={(e) => setMonthlyFee(e.target.value)}
-                  className="h-8 w-32"
-                />
+                <span className="shrink-0 text-muted-foreground">Mensalidade (do plano)</span>
+                <span className="font-medium text-foreground">
+                  {formatCurrency(isPlanKey(client.plan) ? PLAN_MONTHLY_FEE[client.plan] : null)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="shrink-0 text-muted-foreground">Contratação</span>
+                <span className="font-medium text-foreground">
+                  {formatDate(client.contract_start_date)}
+                  {client.contract_start_date ? ` · próxima: ${formatDate(nextFeeDueDate(client.contract_start_date))}` : ''}
+                </span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="shrink-0 text-muted-foreground">Leads p/ fechar 1 venda</span>

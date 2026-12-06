@@ -24,8 +24,7 @@ import {
   useProjectCampaignLinks,
   useUpdateProject,
 } from '@/hooks/useManagerPortalData'
-import { formatCurrency, formatDate, formatMultiplier, formatPercent } from '@/lib/format'
-import { computeRoas } from '@/lib/metrics'
+import { formatCurrency, formatDate, formatPercent } from '@/lib/format'
 import { segmentationOptionGroups } from '@/lib/segmentation-options'
 import {
   campaignStateLabels,
@@ -158,13 +157,8 @@ export function ProjectDetailDialog({ project, tasks, onOpenChange }: ProjectDet
   const campaignPerformance = useCampaignPerformance(
     campaignLinks.map((l) => ({ connectionId: l.connection_id, campaignId: l.external_campaign_id })),
   )
-  const effectiveSpend = hasLinkedCampaigns ? (campaignPerformance.data?.spend ?? null) : (project?.spend ?? null)
+  const effectiveSpend = hasLinkedCampaigns ? (campaignPerformance.data?.spend ?? null) : null
 
-  // Fase 58 — sem receita automática por projeto: as vendas são
-  // informadas por MÊS pro cliente inteiro (não dá pra separar por
-  // projeto), então Receita/ROAS do cliente ficam na Central de
-  // Informações. Aqui só vale o valor digitado manualmente no projeto.
-  const effectiveRevenue = project?.revenue ?? null
   const conversionType = project?.conversion_type ?? 'leads'
 
   const digitalAssetConnections = useDigitalAssetConnections()
@@ -245,30 +239,24 @@ export function ProjectDetailDialog({ project, tasks, onOpenChange }: ProjectDet
 
                 {hasLinkedCampaigns && (
                   <p className="text-xs text-muted-foreground">
-                    CPA, CTR e gasto abaixo vêm d{campaignLinks.length > 1 ? 'as campanhas vinculadas' : 'a campanha vinculada'} (
+                    Custo por conversão, CTR e gasto abaixo vêm d{campaignLinks.length > 1 ? 'as campanhas vinculadas' : 'a campanha vinculada'} (
                     {campaignLinks.map((l) => l.external_campaign_name ?? l.external_campaign_id).join(', ')}), últimos 30 dias.{' '}
-                    Vendas são informadas por mês para o cliente inteiro — veja Receita e ROAS na Central de Informações (ou
-                    digite a Receita deste projeto manualmente).
+                    Vendas são informadas por mês para o cliente inteiro — veja CPA (custo por venda), Receita e ROAS na
+                    Central de Informações.
                   </p>
                 )}
 
                 <div className="grid grid-cols-2 gap-3 text-sm md:grid-cols-3">
                   <div>
-                    <p className="text-xs text-muted-foreground">CPA</p>
+                    <p className="text-xs text-muted-foreground">Custo por conversão</p>
                     <p className="text-foreground">
-                      {formatCurrency(hasLinkedCampaigns ? (campaignPerformance.data?.cpa ?? null) : project.cpa)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">ROAS</p>
-                    <p className="text-foreground">
-                      {formatMultiplier(effectiveRevenue != null ? computeRoas(effectiveRevenue, effectiveSpend ?? 0) : null)}
+                      {formatCurrency(hasLinkedCampaigns ? (campaignPerformance.data?.costPerConversion ?? null) : null)}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">CTR</p>
                     <p className="text-foreground">
-                      {formatPercent(hasLinkedCampaigns ? (campaignPerformance.data?.ctr ?? null) : project.ctr)}
+                      {formatPercent(hasLinkedCampaigns ? (campaignPerformance.data?.ctr ?? null) : null)}
                     </p>
                   </div>
                   <div>

@@ -15,6 +15,8 @@
 // Chamadas só pelo botão em Configurações > Globais (admin), nunca por
 // cron nem webhook externo.
 
+import { todayIso } from '../_shared/metrics.ts'
+import { refreshClientCaches } from '../_shared/metrics-jobs.ts'
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 
 const ALLOWED_ORIGINS = new Set(['https://ametistaconversoes.app', 'http://localhost:5173'])
@@ -101,7 +103,7 @@ async function ensureClinicaSorrisoShell(supabase: SupabaseClient): Promise<stri
   if (existing) {
     const { error: updateError } = await supabase
       .from('clients')
-      .update({ is_demo: true, status: 'active', plan: 'validacao', chosen_platform: 'meta', email: CLINICA_SORRISO_EMAIL })
+      .update({ is_demo: true, status: 'active', chosen_platform: 'meta', email: CLINICA_SORRISO_EMAIL })
       .eq('id', existing.id)
     if (updateError) throw updateError
     return existing.id as string
@@ -222,6 +224,35 @@ function resolveDemoMonths(todayISO: string) {
     return { start: isoDate(new Date(Date.UTC(year, month0, 1))), end: isoDate(new Date(Date.UTC(year, month0 + 1, 0))) }
   }
   return { today, m1, m2, m3, todayDay, m3Days, elapsed, r1: monthRange(m1.year, m1.month0), r2: monthRange(m2.year, m2.month0), r3: monthRange(m3.year, m3.month0) }
+}
+
+/** Gerador pseudoaleatório com semente (mulberry32) — mesma semente, mesmos
+ * números; sem Math.random no dado-base. */
+function seededRandom(seed: string): () => number {
+  let h = 1779033703 ^ seed.length
+  for (let i = 0; i < seed.length; i++) {
+    h = Math.imul(h ^ seed.charCodeAt(i), 3432918353)
+    h = (h << 13) | (h >>> 19)
+  }
+  let a = h >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+function addDaysIso(iso: string, days: number): string {
+  const d = new Date(`${iso}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+/** Segunda-feira da semana de uma data (AAAA-MM-DD). */
+function mondayOf(iso: string): string {
+  const d = new Date(`${iso}T12:00:00Z`)
+  return addDaysIso(iso, -((d.getUTCDay() + 6) % 7))
 }
 
 function brl(n: number): string {
@@ -413,105 +444,93 @@ async function seedClinicaSorriso(supabase: SupabaseClient, clientId: string, to
     linkIds[c.id] = link.id as string
   }
 
-  // ---- "Grupos de Anúncios" (Fase 50.C.1) — essa tela normalmente faz
-  // uma chamada AO VIVO pra API real do Meta/Google, nunca gravada no
-  // banco; pra um cliente demo (sem conexão real) isso é impossível, então
-  // guardamos aqui um "registro" sintético que o Edge Function passa a
-  // servir no lugar da chamada real quando a conexão é de um cliente
-  // `is_demo` (ver getDemoCampaignDetails em integrations/index.ts). ----
-  function adSet(id: string, name: string, status: string, spend: number, clicks: number, impressions: number, conversions: number) {
-    return { id, name, status, spend: round2(spend), clicks, impressions, conversions, avgQualityScore: null }
+  // ---- Dados-base dos últimos 90 dias (só dados brutos; toda métrica sai
+  // do módulo único). Plano de 90 dias: ~R$ 1.500 no 1º mês do plano e
+  // ~R$ 3.000 nos outros 2; CPL caindo de ~R$ 40 pra ~R$ 25; ~12% de lead
+  // pra venda. Gerador com semente (mesmo dia = mesmos números), sem dia
+  // repetido nem buraco. ----
+  const rand = seededRandom(todayISO + ':sorriso')
+  const between = (min: number, max: number) => min + rand() * (max - min)
+  const firstDay = addDaysIso(todayISO, -89)
+  const campaignNames: Record<string, string> = {
+    'demo-sorriso-interesse': 'Interesse — Avaliação Odontológica',
+    'demo-sorriso-remarketing': 'Remarketing — Visitantes do Site',
+    'demo-sorriso-teste-video': 'Teste A/B — Vídeo',
+    'demo-sorriso-teste-carrossel': 'Teste A/B — Carrossel',
   }
+  const campaignRows: Record<string, unknown>[] = []
+  const leadDays: Array<{ date: string; leads: number }> = []
+  let leadCarry = 0
+  for (let i = 0; i < 90; i++) {
+    const date = addDaysIso(firstDay, i)
+    const phase = Math.floor(i / 30)
+    const isToday = date === todayISO
+    // Hoje ainda está em andamento: meio dia de veiculação.
+    const daySpend = round2((phase === 0 ? 50 : 100) * between(0.78, 1.22) * (isToday ? 0.5 : 1))
+    const cpl = 40 - 15 * (i / 89)
+    const expected = daySpend / cpl + leadCarry
+    const leads = Math.floor(expected)
+    leadCarry = expected - leads
+    leadDays.push({ date, leads })
+    const shares: Array<[string, number]> =
+      phase === 0
+        ? [['demo-sorriso-interesse', 0.7], ['demo-sorriso-remarketing', 0.3]]
+        : [['demo-sorriso-interesse', 0.45], ['demo-sorriso-remarketing', 0.2], ['demo-sorriso-teste-video', 0.2], ['demo-sorriso-teste-carrossel', 0.15]]
+    let leadsLeft = leads
+    shares.forEach(([id, share], idx) => {
+      const spend = round2(daySpend * share)
+      const clicks = Math.max(1, Math.round(spend / between(1.6, 2.3)))
+      const impressions = Math.round(clicks / (between(1.8, 3.1) / 100))
+      // Conversões que o Meta reporta (formulário enviado) — perto dos leads
+      // do dia, divididas entre as campanhas.
+      const conv = idx === shares.length - 1 ? leadsLeft : Math.min(leadsLeft, Math.round(leads * share * between(0.85, 1.15)))
+      leadsLeft -= conv
+      campaignRows.push({
+        connection_id: metaConn.id,
+        external_campaign_id: id,
+        external_campaign_name: campaignNames[id],
+        client_id: clientId,
+        channel: 'meta_ads',
+        snapshot_date: date,
+        spend,
+        clicks,
+        impressions,
+        conversions: conv,
+        conversion_value: 0,
+        campaign_type: 'LEAD_GENERATION',
+        campaign_status: 'ENABLED',
+      })
+    })
+  }
+  await insertInChunks(supabase, 'campaign_performance_snapshots', campaignRows)
+
+  // "Grupos de Anúncios" (Fase 50.C.1): a tela consulta a API ao vivo; pro
+  // demo fica um registro com os números dos últimos 30 dias de cada
+  // campanha, divididos entre os conjuntos — mesmos dados-base acima.
+  const last30 = addDaysIso(todayISO, -29)
+  const totalsOf = (id: string) =>
+    campaignRows
+      .filter((r) => r.external_campaign_id === id && (r.snapshot_date as string) >= last30)
+      .reduce<{ spend: number; clicks: number; impressions: number; conversions: number }>(
+        (a, r) => ({ spend: a.spend + (r.spend as number), clicks: a.clicks + (r.clicks as number), impressions: a.impressions + (r.impressions as number), conversions: a.conversions + (r.conversions as number) }),
+        { spend: 0, clicks: 0, impressions: 0, conversions: 0 },
+      )
+  function adSet(id: string, name: string, t: { spend: number; clicks: number; impressions: number; conversions: number }, share: number) {
+    return { id, name, status: 'ACTIVE', spend: round2(t.spend * share), clicks: Math.round(t.clicks * share), impressions: Math.round(t.impressions * share), conversions: Math.round(t.conversions * share), avgQualityScore: null }
+  }
+  const tInteresse = totalsOf('demo-sorriso-interesse')
   await insertInChunks(supabase, 'demo_campaign_details', [
     {
       connection_id: metaConn.id,
       external_campaign_id: 'demo-sorriso-interesse',
-      ad_groups: [
-        adSet('demo-adset-interesse-1', 'Interesse — Saúde bucal/estética', 'ACTIVE', 2300, 980, 24500, 62),
-        adSet('demo-adset-interesse-2', 'Público aberto 28-55 anos', 'ACTIVE', 1450, 610, 15200, 38),
-      ],
+      ad_groups: [adSet('demo-adset-interesse-1', 'Interesse — Saúde bucal/estética', tInteresse, 0.6), adSet('demo-adset-interesse-2', 'Público aberto 28-55 anos', tInteresse, 0.4)],
     },
-    {
-      connection_id: metaConn.id,
-      external_campaign_id: 'demo-sorriso-remarketing',
-      ad_groups: [adSet('demo-adset-remkt-1', 'Visitantes do site — 30 dias', 'ACTIVE', 1650, 520, 9800, 41)],
-    },
-    {
-      connection_id: metaConn.id,
-      external_campaign_id: 'demo-sorriso-teste-video',
-      ad_groups: [adSet('demo-adset-video-1', 'Vídeo — depoimento + antes/depois', 'ACTIVE', 1200, 430, 11200, 50)],
-    },
-    {
-      connection_id: metaConn.id,
-      external_campaign_id: 'demo-sorriso-teste-carrossel',
-      ad_groups: [adSet('demo-adset-carrossel-1', 'Carrossel — depoimentos', 'ACTIVE', 900, 310, 8700, 28)],
-    },
+    { connection_id: metaConn.id, external_campaign_id: 'demo-sorriso-remarketing', ad_groups: [adSet('demo-adset-remkt-1', 'Visitantes do site — 30 dias', totalsOf('demo-sorriso-remarketing'), 1)] },
+    { connection_id: metaConn.id, external_campaign_id: 'demo-sorriso-teste-video', ad_groups: [adSet('demo-adset-video-1', 'Vídeo — depoimento + antes/depois', totalsOf('demo-sorriso-teste-video'), 1)] },
+    { connection_id: metaConn.id, external_campaign_id: 'demo-sorriso-teste-carrossel', ad_groups: [adSet('demo-adset-carrossel-1', 'Carrossel — depoimentos', totalsOf('demo-sorriso-teste-carrossel'), 1)] },
   ])
 
-  // ---- Série diária: nível cliente (Dashboard/Relatórios/Central) ----
-  const clientM1 = buildDailySeries(m1.year, m1.month0, 1500, 40.5, 14)
-  const clientM2 = buildDailySeries(m2.year, m2.month0, 3000, 31.9, 0)
-  const clientM3 = buildDailySeries(m3.year, m3.month0, Math.round(3000 * elapsed), 25, 0, todayDay)
-  const clientDays = [...clientM1, ...clientM2, ...clientM3]
-
-  await insertInChunks(
-    supabase,
-    'performance_snapshots',
-    clientDays
-      .filter((d) => d.spend > 0)
-      .map((d) => ({
-        client_id: clientId,
-        project_id: project.id,
-        snapshot_date: d.date,
-        channel: 'meta_ads',
-        spend: d.spend,
-        clicks: d.clicks,
-        impressions: d.impressions,
-        conversions: d.conversions,
-      })),
-  )
-
-  // ---- Série diária por campanha (teste só a partir do mês 2 — o
-  // teste do mês 1, público x público, fica só em texto na Análise) ----
-  const interesseDays = [
-    ...buildDailySeries(m1.year, m1.month0, 1050, 42, 14),
-    ...buildDailySeries(m2.year, m2.month0, 1350, 34, 0),
-    ...buildDailySeries(m3.year, m3.month0, Math.round(1350 * elapsed), 27, 0, todayDay),
-  ]
-  const remarketingDays = [
-    ...buildDailySeries(m1.year, m1.month0, 450, 36, 14),
-    ...buildDailySeries(m2.year, m2.month0, 600, 28, 0),
-    ...buildDailySeries(m3.year, m3.month0, Math.round(600 * elapsed), 22, 0, todayDay),
-  ]
-  const videoDays = [...buildDailySeries(m2.year, m2.month0, 600, 24, 0), ...buildDailySeries(m3.year, m3.month0, Math.round(600 * elapsed), 19, 0, todayDay)]
-  const carrosselDays = [...buildDailySeries(m2.year, m2.month0, 450, 34, 0), ...buildDailySeries(m3.year, m3.month0, Math.round(450 * elapsed), 29, 0, todayDay)]
-
-  function toCampaignRows(campaignId: string, campaignName: string, days: DaySeed[]) {
-    return days
-      .filter((d) => d.spend > 0)
-      .map((d) => ({
-        connection_id: metaConn.id,
-        external_campaign_id: campaignId,
-        external_campaign_name: campaignName,
-        client_id: clientId,
-        channel: 'meta_ads',
-        snapshot_date: d.date,
-        spend: d.spend,
-        clicks: d.clicks,
-        impressions: d.impressions,
-        conversions: d.conversions,
-        campaign_type: 'LEAD_GENERATION',
-        campaign_status: 'ENABLED',
-      }))
-  }
-  await insertInChunks(supabase, 'campaign_performance_snapshots', [
-    ...toCampaignRows('demo-sorriso-interesse', 'Interesse — Avaliação Odontológica', interesseDays),
-    ...toCampaignRows('demo-sorriso-remarketing', 'Remarketing — Visitantes do Site', remarketingDays),
-    ...toCampaignRows('demo-sorriso-teste-video', 'Teste A/B — Vídeo', videoDays),
-    ...toCampaignRows('demo-sorriso-teste-carrossel', 'Teste A/B — Carrossel', carrosselDays),
-  ])
-
-  // ---- Formulário: perguntas + ~250 respostas + respostas por campo ----
+  // ---- Formulário: perguntas + 1 resposta por lead dos dados-base ----
   const questions = [
     { id: 'q_nome', title: 'Nome completo', type: 'text_short', options: null as string[] | null },
     { id: 'q_email', title: 'E-mail', type: 'text_short', options: null },
@@ -525,63 +544,56 @@ async function seedClinicaSorriso(supabase: SupabaseClient, clientId: string, to
     questions.map((q, i) => ({ connection_id: formConn.id, external_question_id: q.id, title: q.title, question_type: q.type, options: q.options, position: i })),
   )
 
-  // Leads por mês proporcionais à tabela do prompt (37/94/120, o mês 3
-  // escalado pelos dias já passados) — nunca uma amostra uniforme dos
-  // ~3 meses inteiros, senão o mês 1 (só 16 dias ativos) fica
-  // sub-representado e generate_monthly_client_reports() não bate com a
-  // tabela esperada por mês.
-  const leadsM1 = 37
-  const leadsM2 = 94
-  const leadsM3 = Math.max(1, Math.round(120 * elapsed))
-  const TOTAL_LEADS = leadsM1 + leadsM2 + leadsM3
-  const VENDA = Math.max(1, Math.round(TOTAL_LEADS * 0.12))
-  const NOVO = Math.min(3, TOTAL_LEADS)
-  const QUALIFICADO = Math.max(1, Math.round(TOTAL_LEADS * 0.23))
-  const PERDIDO = Math.max(0, TOTAL_LEADS - VENDA - QUALIFICADO - NOVO)
-  const statusPool: string[] = [...Array(VENDA).fill('venda'), ...Array(QUALIFICADO).fill('qualificado'), ...Array(PERDIDO).fill('perdido'), ...Array(NOVO).fill('novo')]
-  for (let i = statusPool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[statusPool[i], statusPool[j]] = [statusPool[j], statusPool[i]]
-  }
-
-  // Datas em ordem de mês (não embaralhadas) — só o status (acima) é
-  // sorteado, a data de cada lead continua presa ao mês certo.
-  const leadDatesByMonth = [
-    ...Array.from({ length: leadsM1 }, () => pick(clientM1.filter((d) => d.spend > 0)).date),
-    ...Array.from({ length: leadsM2 }, () => pick(clientM2.filter((d) => d.spend > 0)).date),
-    ...Array.from({ length: leadsM3 }, () => pick(clientM3.filter((d) => d.spend > 0)).date),
-  ]
-
+  // Status: ~12% venda (exato por acumulador, nunca sorteio solto); dos
+  // outros, ~30% qualificado e o resto perdido; leads dos últimos 3 dias
+  // ficam "novo" (ainda não atendidos).
   const procedimentos = ['Implante', 'Ortodontia (aparelho)', 'Clareamento dental', 'Avaliação geral']
   const horarios = ['Manhã', 'Tarde', 'Noite']
   const origens = ['Instagram', 'Google', 'Indicação de amigo/familiar']
-
   const responseRows: Record<string, unknown>[] = []
   const answersByExtId: Record<string, Record<string, unknown>[]> = {}
-  for (let i = 0; i < TOTAL_LEADS; i++) {
-    const num = i + 1
-    const extId = `demo-lead-${String(num).padStart(3, '0')}`
-    const status = statusPool[i]
-    let submittedAt: string
-    if (status === 'novo') {
-      submittedAt = new Date(Date.now() - randInt(5, 240) * 60_000).toISOString()
-    } else {
-      submittedAt = `${leadDatesByMonth[i]}T${String(randInt(8, 20)).padStart(2, '0')}:${String(randInt(0, 59)).padStart(2, '0')}:00Z`
+  const leadLog: Array<{ date: string; status: string }> = []
+  const recentCut = addDaysIso(todayISO, -2)
+  let saleAcc = 0
+  let qualAcc = 0
+  let num = 0
+  for (const { date, leads } of leadDays) {
+    for (let k = 0; k < leads; k++) {
+      num++
+      let status: string
+      if (date >= recentCut) status = 'novo'
+      else {
+        saleAcc += 0.12
+        if (saleAcc >= 1) {
+          saleAcc -= 1
+          status = 'venda'
+        } else {
+          qualAcc += 0.3
+          if (qualAcc >= 1) {
+            qualAcc -= 1
+            status = 'qualificado'
+          } else status = 'perdido'
+        }
+      }
+      const extId = `demo-lead-${String(num).padStart(3, '0')}`
+      const hour = date === todayISO ? Math.max(0, new Date().getUTCHours() - 5) : Math.floor(between(11, 23))
+      const submittedAt = `${date}T${String(hour).padStart(2, '0')}:${String(Math.floor(between(0, 59))).padStart(2, '0')}:00Z`
+      const email = `demo${String(num).padStart(3, '0')}@exemplo.invalid`
+      responseRows.push({ connection_id: formConn.id, external_response_id: extId, client_id: clientId, submitted_at: submittedAt, status, contact_key: `email:${email}` })
+      leadLog.push({ date, status })
+      const nome = `Lead Demo ${String(num).padStart(3, '0')}`
+      const pickOf = <T,>(arr: T[]) => arr[Math.floor(rand() * arr.length)]
+      const procedimento = pickOf(procedimentos)
+      const horario = pickOf(horarios)
+      const origem = pickOf(origens)
+      answersByExtId[extId] = [
+        { external_question_id: 'q_nome', answer_text: nome, answer_values: [nome] },
+        { external_question_id: 'q_email', answer_text: email, answer_values: [email] },
+        { external_question_id: 'q_procedimento', answer_text: procedimento, answer_values: [procedimento] },
+        { external_question_id: 'q_horario', answer_text: horario, answer_values: [horario] },
+        { external_question_id: 'q_origem', answer_text: origem, answer_values: [origem] },
+      ]
     }
-    responseRows.push({ connection_id: formConn.id, external_response_id: extId, client_id: clientId, submitted_at: submittedAt, status })
-
-    const nome = `Lead Demo ${String(num).padStart(3, '0')}`
-    const email = `demo${String(num).padStart(3, '0')}@exemplo.invalid`
-    const procedimento = pick(procedimentos)
-    const horario = pick(horarios)
-    const origem = pick(origens)
-    answersByExtId[extId] = [
-      { external_question_id: 'q_nome', answer_text: nome, answer_values: [nome] },
-      { external_question_id: 'q_email', answer_text: email, answer_values: [email] },
-      { external_question_id: 'q_procedimento', answer_text: procedimento, answer_values: [procedimento] },
-      { external_question_id: 'q_horario', answer_text: horario, answer_values: [horario] },
-      { external_question_id: 'q_origem', answer_text: origem, answer_values: [origem] },
-    ]
   }
   await insertInChunks(supabase, 'form_responses', responseRows)
 
@@ -597,19 +609,35 @@ async function seedClinicaSorriso(supabase: SupabaseClient, clientId: string, to
   }
   await insertInChunks(supabase, 'form_answers', allAnswerRows, 500)
 
-  // ---- Fecha os 2 meses passados no Histórico Mensal (mesma função
-  // real do cron — o mês corrente fica "parcial" automaticamente) — só
-  // depois dos leads existirem, já que a função conta form_responses. ----
-  // Fase 58 — "Vendas do mês" que a cliente informaria no Portal (≈12% dos
-  // leads de cada mês, mesma taxa dos status "venda" acima): sem isso o
-  // faturamento/ROAS do app fica em branco. Antes dos relatórios mensais.
-  await insertInChunks(supabase, 'client_monthly_sales', [
-    { client_id: clientId, month: r1.start, sales: Math.max(1, Math.round(leadsM1 * 0.12)) },
-    { client_id: clientId, month: r2.start, sales: Math.max(1, Math.round(leadsM2 * 0.12)) },
-    { client_id: clientId, month: r3.start, sales: Math.max(1, Math.round(leadsM3 * 0.12)) },
-  ])
-  await supabase.rpc('generate_monthly_client_reports', { p_ref_month: r1.start })
-  await supabase.rpc('generate_monthly_client_reports', { p_ref_month: r2.start })
+  // ---- "Vendas do mês" = leads com status Venda no mês (coerência) ----
+  const salesByMonth = new Map<string, number>()
+  for (const l of leadLog) {
+    const m = `${l.date.slice(0, 7)}-01`
+    salesByMonth.set(m, (salesByMonth.get(m) ?? 0) + (l.status === 'venda' ? 1 : 0))
+  }
+  await insertInChunks(
+    supabase,
+    'client_monthly_sales',
+    [...salesByMonth.entries()].map(([month, sales]) => ({ client_id: clientId, month, sales })),
+  )
+
+  // ---- Etiquetas da semana = status dos leads da semana (seg–dom); dos
+  // qualificados, ~40% já com agendamento. ----
+  const byWeek = new Map<string, { novo: number; qualificado: number; agendado: number; venda: number; perdido: number }>()
+  for (const l of leadLog) {
+    const wk = mondayOf(l.date)
+    const w = byWeek.get(wk) ?? { novo: 0, qualificado: 0, agendado: 0, venda: 0, perdido: 0 }
+    if (l.status === 'qualificado') {
+      if (rand() < 0.4) w.agendado++
+      else w.qualificado++
+    } else w[l.status as 'novo' | 'venda' | 'perdido']++
+    byWeek.set(wk, w)
+  }
+  await insertInChunks(
+    supabase,
+    'client_weekly_labels',
+    [...byWeek.entries()].map(([week_start, w]) => ({ client_id: clientId, week_start, ...w })),
+  )
 
   // ---- Catálogo (criativos + segmentações, 2 ligados ao teste A/B) ----
   await insertInChunks(supabase, 'catalog_entries', [
@@ -656,9 +684,10 @@ async function seedClinicaSorriso(supabase: SupabaseClient, clientId: string, to
   // ---- Metas SMART ----
   const lastDay3 = isoDate(new Date(Date.UTC(m3.year, m3.month0 + 1, 0)))
   await insertInChunks(supabase, 'smart_goals', [
-    { title: 'Gerar 120 leads no mês', client_id: clientId, metric_type: 'leads', target_value: 120, current_value: Math.round(120 * elapsed), target_date: lastDay3, status: 'on_track' },
-    { title: 'Fechar 14 tratamentos no mês', client_id: clientId, metric_type: 'vendas', target_value: 14, current_value: Math.round(14 * elapsed), target_date: lastDay3, status: 'on_track' },
-    { title: 'Manter CPA abaixo de R$160', client_id: clientId, metric_type: 'cpa', target_value: 160, current_value: 150, target_date: lastDay3, status: 'on_track' },
+    { title: 'Gerar 120 leads no mês', client_id: clientId, metric_type: 'leads', target_value: 120, current_value: null, target_date: lastDay3, status: 'on_track' },
+    { title: 'Fechar 14 tratamentos no mês', client_id: clientId, metric_type: 'vendas', target_value: 14, current_value: null, target_date: lastDay3, status: 'on_track' },
+    { title: 'CPA (custo por paciente) abaixo de R$ 230', client_id: clientId, metric_type: 'cpa', target_value: 230, current_value: null, target_date: lastDay3, status: 'on_track' },
+    { title: 'Custo por lead abaixo de R$ 28', client_id: clientId, metric_type: 'cpl', target_value: 28, current_value: null, target_date: lastDay3, status: 'on_track' },
     { title: 'Qualificar 70% dos leads em até 48h', client_id: clientId, metric_type: 'Taxa de qualificação em 48h', unit: 'percent', target_value: 70, current_value: 65, target_date: lastDay3, status: 'at_risk' },
   ])
 
@@ -765,7 +794,7 @@ async function seedClinicaSorriso(supabase: SupabaseClient, clientId: string, to
       published_at: new Date(Date.UTC(m1.year, m1.month0 + 1, 2)).toISOString(),
       resumo: 'Mês de lançamento: campanhas no ar a partir da 3ª semana. Funil validado, primeiros leads e vendas confirmadas.',
       status_geral: 'no_alvo',
-      diagnostico: 'Com os anúncios ativos só na 2ª quinzena, o volume foi menor que um mês cheio, mas o CPL (R$40,50) já ficou dentro do esperado pra fase de aprendizado. O teste de público mostrou sinal claro.',
+      diagnostico: 'Com os anúncios ativos só na 2ª quinzena, o volume foi menor que um mês cheio, mas o custo por lead já ficou dentro do esperado pra fase de aprendizado. O teste de público mostrou sinal claro.',
       otimizacoes_realizadas: 'Configuração completa de pixel e eventos, criação de 2 campanhas (Interesse + Remarketing), ativação do Kit de Atendimento e da Landing Page.',
       creatives_used_snapshot: 4,
       changes_used_snapshot: 2,
@@ -787,7 +816,7 @@ async function seedClinicaSorriso(supabase: SupabaseClient, clientId: string, to
       tipo: 'periodica',
       status: 'publicada',
       published_at: new Date(Date.UTC(m2.year, m2.month0 + 1, 2)).toISOString(),
-      resumo: 'Primeiro mês cheio de veiculação. Volume de leads praticamente triplicou e o CPL caiu pra R$31,90.',
+      resumo: 'Primeiro mês cheio de veiculação. Volume de leads dobrou e o custo por lead caiu.',
       status_geral: 'no_alvo',
       diagnostico: 'A migração pro público aberto confirmou o resultado do teste do mês 1. Iniciamos também o teste de criativo (vídeo x carrossel), ainda sem vencedor definitivo.',
       otimizacoes_realizadas: 'Migração de verba pro público aberto, criação das campanhas de teste de criativo, revisão do roteiro de atendimento com base na 1ª leva de vendas.',
@@ -884,8 +913,7 @@ async function seedClinicaSorriso(supabase: SupabaseClient, clientId: string, to
   ])
 
   // ---- Alertas, incidente e Pausa de Emergência (resolvidos) ----
-  await supabase.from('metric_alert_thresholds').insert({ client_id: clientId, metric: 'cpa', comparison: 'above', threshold_value: 180, enabled: true })
-  await supabase.from('alerts').insert({ title: 'CPA acima do limite configurado', message: 'CPA nos últimos 7 dias: R$192,40 (limite: acima de R$180,00)', client_id: clientId, severity: 'medium', category: 'limiar_metrica', resolved: true })
+  await supabase.from('metric_alert_thresholds').insert({ client_id: clientId, metric: 'cpa', comparison: 'above', threshold_value: 260, enabled: true })
   await supabase.from('incidents').insert([
     { title: 'Formulário com erro de validação no campo de telefone', client_id: clientId, severity: 'low', status: 'resolved', category: 'Técnico', description: 'Alguns leads reportaram erro ao preencher telefone com DDD.', resolution: 'Corrigido o campo de máscara do formulário — confirmado com testes manuais.' },
     {
@@ -899,12 +927,8 @@ async function seedClinicaSorriso(supabase: SupabaseClient, clientId: string, to
     },
   ])
 
-  // ---- Health Score (saudável, 70-85) ----
-  await supabase.from('clients').update({ health_score: 78, health_performance: 82, health_financial: 80, health_delivery: 75, health_relationship: 76 }).eq('id', clientId)
-  await supabase.from('client_health_score_snapshots').insert([
-    { client_id: clientId, snapshot_date: r2.start, health_score: 70 },
-    { client_id: clientId, snapshot_date: todayISO, health_score: 78 },
-  ])
+  // Health Score: calculado no fim do /recreate (recompute_client_health_score),
+  // depois do cache de métricas.
 }
 
 // ===================== Fase 50.D — Loja Aurora =====================
@@ -925,11 +949,6 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
       chosen_platform: null,
       leads_to_close: 1,
       average_ticket: 210,
-      health_score: 58,
-      health_performance: 55,
-      health_financial: 65,
-      health_delivery: 60,
-      health_relationship: 52,
     })
     .eq('id', clientId)
 
@@ -1004,29 +1023,6 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
   const SPEND_M1 = 16000
   const SPEND_M2 = 18000
   const SPEND_M3_PROJECTED = 96000
-  const clientM1 = buildDailySeries(m1.year, m1.month0, SPEND_M1, 47, 0)
-  const clientM2 = buildDailySeries(m2.year, m2.month0, SPEND_M2, 42, 0)
-  const clientM3 = buildDailySeries(m3.year, m3.month0, Math.round(SPEND_M3_PROJECTED * elapsed), 38, 0, todayDay)
-  const clientDays = [...clientM1, ...clientM2, ...clientM3]
-
-  await insertInChunks(
-    supabase,
-    'performance_snapshots',
-    clientDays
-      .filter((d) => d.spend > 0)
-      .map((d) => ({ client_id: clientId, project_id: project.id, snapshot_date: d.date, channel: 'meta_ads', spend: d.spend, clicks: d.clicks, impressions: d.impressions, conversions: d.conversions })),
-  )
-  // Fase 58 — "Vendas do mês" informadas: e-commerce (1 conversão = 1
-  // venda), então as vendas de cada mês são as conversões do mês. Antes
-  // dos relatórios mensais (senão faturamento/ROAS ficam em branco).
-  const monthConversions = (days: { conversions: number }[]) => days.reduce((sum, d) => sum + d.conversions, 0)
-  await insertInChunks(supabase, 'client_monthly_sales', [
-    { client_id: clientId, month: r1.start, sales: monthConversions(clientM1) },
-    { client_id: clientId, month: r2.start, sales: monthConversions(clientM2) },
-    { client_id: clientId, month: r3.start, sales: monthConversions(clientM3) },
-  ])
-  await supabase.rpc('generate_monthly_client_reports', { p_ref_month: r1.start })
-  await supabase.rpc('generate_monthly_client_reports', { p_ref_month: r2.start })
 
   // ---- Série diária por campanha + impressão perdida (só Pesquisa) ----
   const campaignRows: Record<string, unknown>[] = []
@@ -1049,6 +1045,9 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
         clicks: d.clicks,
         impressions: d.impressions,
         conversions: d.conversions,
+        // E-commerce: a plataforma informa o valor de cada compra (ticket
+        // médio ~R$ 210) — a receita sai desse valor real (definição 9).
+        conversion_value: round2(d.conversions * 210 * randBetween(0.9, 1.1)),
         campaign_type: c.campaignType,
         campaign_status: 'ENABLED',
         ...(c.campaignType === 'SEARCH'
@@ -1058,6 +1057,24 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
     }
   }
   await insertInChunks(supabase, 'campaign_performance_snapshots', campaignRows)
+  // Totais por dia (soma das campanhas) — usados só nos textos das análises.
+  const byDay = new Map<string, { spend: number; conversions: number; value: number }>()
+  for (const row of campaignRows) {
+    const d = byDay.get(row.snapshot_date as string) ?? { spend: 0, conversions: 0, value: 0 }
+    d.spend += row.spend as number
+    d.conversions += row.conversions as number
+    d.value += row.conversion_value as number
+    byDay.set(row.snapshot_date as string, d)
+  }
+  const clientDays = [...byDay.entries()].map(([date, d]) => ({ date, ...d }))
+  const spendBetween = (start: string, end: string) => clientDays.filter((d) => d.date >= start && d.date <= end).reduce((sum, d) => sum + d.spend, 0)
+  // "Vendas do mês" informadas = compras do mês (e-commerce: 1 conversão = 1 venda).
+  const auroraSales = new Map<string, number>()
+  for (const row of campaignRows) {
+    const m = `${(row.snapshot_date as string).slice(0, 7)}-01`
+    auroraSales.set(m, (auroraSales.get(m) ?? 0) + (row.conversions as number))
+  }
+  await insertInChunks(supabase, 'client_monthly_sales', [...auroraSales.entries()].map(([month, sales]) => ({ client_id: clientId, month, sales })))
 
   // ---- "Grupos de Anúncios"/"Campanha" (Fase 50.C.1) — registro, não
   // chamada ao vivo. Keywords/termos/geo/dispositivo só fazem sentido
@@ -1144,9 +1161,9 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
   // ---- Metas SMART ----
   const lastDay3 = r3.end
   await insertInChunks(supabase, 'smart_goals', [
-    { title: 'Manter ROAS acima de 4,5', client_id: clientId, metric_type: 'roas', target_value: 4.5, current_value: 5.2, target_date: lastDay3, status: 'on_track' },
-    { title: 'CPA médio abaixo de R$45', client_id: clientId, metric_type: 'cpa', target_value: 45, current_value: 41, target_date: lastDay3, status: 'on_track' },
-    { title: 'Faturamento de R$95.000 no mês', client_id: clientId, metric_type: 'faturamento', target_value: 95000, current_value: Math.round(95000 * elapsed), target_date: lastDay3, status: 'at_risk' },
+    { title: 'Manter ROAS acima de 4,5', client_id: clientId, metric_type: 'roas', target_value: 4.5, current_value: null, target_date: lastDay3, status: 'on_track' },
+    { title: 'CPA médio abaixo de R$45', client_id: clientId, metric_type: 'cpa', target_value: 45, current_value: null, target_date: lastDay3, status: 'on_track' },
+    { title: 'Faturamento de R$95.000 no mês', client_id: clientId, metric_type: 'faturamento', target_value: 95000, current_value: null, target_date: lastDay3, status: 'at_risk' },
   ])
 
   // ---- Catálogo (leve — não é o foco do pedido pra esse cliente) ----
@@ -1191,7 +1208,7 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
     const weekDays = clientDays.filter((d) => d.date >= w.start && d.date <= w.end)
     const spend = weekDays.reduce((s, d) => s + d.spend, 0)
     const conversions = weekDays.reduce((s, d) => s + d.conversions, 0)
-    const revenue = conversions * 210
+    const revenue = weekDays.reduce((s, d) => s + d.value, 0)
     const roas = spend > 0 ? revenue / spend : 0
     weeklyRows.push({
       client_id: clientId,
@@ -1220,7 +1237,7 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
       tipo: 'estrategica_mensal',
       status: 'publicada',
       published_at: new Date(Date.UTC(m1.year, m1.month0 + 1, 3)).toISOString(),
-      resumo: `Mês estável: ${brl(SPEND_M1)} investidos, ROAS acima de 4,5. Iniciamos o planejamento de pós-venda.`,
+      resumo: `Mês estável: ${brl(spendBetween(r1.start, r1.end))} investidos, ROAS acima de 4,5. Iniciamos o planejamento de pós-venda.`,
       diagnostico: 'Mix Google/Meta equilibrado, CPA dentro da meta nas 2 plataformas. Primeiros passos de pós-venda (mensagens de reativação no WhatsApp) desenhados, entram em operação no mês 2.',
       otimizacoes_realizadas: 'Revisão de públicos de prospecção, ajuste de lance na Pesquisa.',
       creatives_used_snapshot: 6,
@@ -1244,7 +1261,7 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
       tipo: 'estrategica_mensal',
       status: 'publicada',
       published_at: new Date(Date.UTC(m2.year, m2.month0 + 1, 3)).toISOString(),
-      resumo: `Mês de consolidação: ${brl(SPEND_M2)} investidos, ROAS em torno de 5. Pós-venda ativo, primeiras reativações confirmadas.`,
+      resumo: `Mês de consolidação: ${brl(spendBetween(r2.start, r2.end))} investidos, ROAS em torno de 5. Pós-venda ativo, primeiras reativações confirmadas.`,
       diagnostico: 'Mensagens de pós-venda/reativação (LTV) no WhatsApp Business já em operação, com primeiras recompras atribuídas. Performance Max absorveu bem o aumento de verba testado no fim do mês 1.',
       otimizacoes_realizadas: 'Aumento de verba em Performance Max, novo criativo de vídeo na Remarketing, ativação do fluxo de pós-venda.',
       creatives_used_snapshot: 8,
@@ -1328,10 +1345,6 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
   await insertInChunks(supabase, 'metric_alert_thresholds', [{ client_id: clientId, metric: 'cpa', comparison: 'above', threshold_value: 50, enabled: true }])
   await insertInChunks(supabase, 'alerts', [
     { title: 'CPA acima do limite configurado', message: `CPA nos últimos 7 dias acima de R$50 na campanha de Prospecção — verificar fadiga de público.`, client_id: clientId, severity: 'medium', category: 'limiar_metrica', resolved: false },
-  ])
-  await insertInChunks(supabase, 'client_health_score_snapshots', [
-    { client_id: clientId, snapshot_date: r2.start, health_score: 64 },
-    { client_id: clientId, snapshot_date: todayISO, health_score: 58 },
   ])
 }
 
@@ -1438,25 +1451,17 @@ async function seedAuditoria(supabase: SupabaseClient, clientId: string, todayIS
   }
 
   const campaignRows: Record<string, unknown>[] = []
-  const clientRows: Record<string, unknown>[] = []
   for (let age = span - 1; age >= 0; age--) {
     const date = daysAgo(age)
-    const total = { spend: 0, impressions: 0, clicks: 0, conversions: 0 }
     for (const c of campaigns) {
       const v = c.day(age)
       campaignRows.push({
         connection_id: metaConn.id, external_campaign_id: c.id, external_campaign_name: c.name, client_id: clientId,
         channel: 'meta_ads', snapshot_date: date, ...v, campaign_type: 'LEAD_GENERATION', campaign_status: 'ENABLED',
       })
-      total.spend += v.spend
-      total.impressions += v.impressions
-      total.clicks += v.clicks
-      total.conversions += v.conversions
     }
-    clientRows.push({ client_id: clientId, project_id: mainProject.id, snapshot_date: date, channel: 'meta_ads', ...total })
   }
   await insertInChunks(supabase, 'campaign_performance_snapshots', campaignRows)
-  await insertInChunks(supabase, 'performance_snapshots', clientRows)
 
   // 15 leads parados em "Novo" (4 a 9 dias) + 10 já qualificados (sem dado pessoal).
   const leadRows: Record<string, unknown>[] = []
@@ -1468,7 +1473,7 @@ async function seedAuditoria(supabase: SupabaseClient, clientId: string, todayIS
   await insertInChunks(supabase, 'form_responses', leadRows)
 
   await insertInChunks(supabase, 'smart_goals', [
-    { title: 'CPA abaixo de R$ 45', client_id: clientId, metric_type: 'cpa', target_value: 45, current_value: 0, status: 'on_track' },
+    { title: 'Custo por lead abaixo de R$ 45', client_id: clientId, metric_type: 'cpl', target_value: 45, current_value: null, status: 'on_track' },
   ])
 
   await insertInChunks(supabase, 'client_tasks', [
@@ -1514,15 +1519,24 @@ async function handleRecreate(req: Request) {
   const { error: removeError } = await supabase.rpc('remove_demo_data')
   if (removeError) return dbErrorResponse('handleRecreate: remover dado antigo', removeError)
 
-  const today = new Date().toISOString().slice(0, 10)
+  // "Hoje" no fuso das métricas (America/Manaus) — o mesmo de todas as telas.
+  const today = todayIso()
   await seedClinicaSorriso(supabase, clinicaSorrisoId, today)
   if (lojaAuroraId) await seedLojaAurora(supabase, lojaAuroraId, today)
   await seedAuditoria(supabase, auditoriaId, today)
 
-  // Fase 58 — as metas são criadas no seed DEPOIS das vendas do mês; recalcula
-  // agora (mesma função do pg_cron) pra demo já sair com o progresso real.
-  const { error: refreshError } = await supabase.rpc('refresh_smart_goals_from_ads')
-  if (refreshError) return dbErrorResponse('handleRecreate: recalcular metas', refreshError)
+  // Metas e cache do Health Score pelo módulo único (mesmo código do cron), e
+  // o Health Score calculado (nada de nota digitada no seed).
+  const demoIds = [clinicaSorrisoId, auditoriaId, ...(lojaAuroraId ? [lojaAuroraId] : [])]
+  try {
+    await refreshClientCaches(supabase, demoIds, today)
+  } catch (err) {
+    return dbErrorResponse('handleRecreate: recalcular metas', err as { message: string })
+  }
+  for (const id of demoIds) {
+    const { error: hsError } = await supabase.rpc('recompute_client_health_score', { p_client_id: id })
+    if (hsError) return dbErrorResponse('handleRecreate: Health Score', hsError)
+  }
 
   // Fase 50.E — login do Portal do Cliente pros 2 clientes demo (senha
   // fixa documentada fora do git, ver docs/interno/credenciais-demo.local.md).

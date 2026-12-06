@@ -67,3 +67,12 @@
 - [ ] **Começo do mês (01/12)**: nos primeiros 6 dias de um mês, o Analista não deve projetar o fechamento nem chamar um volume de RUIM por estar longe da meta mensal; a Auditora só avisa de verba acima do limite pelo ritmo dos últimos 7 dias (não por 1 dia forte).
 - [ ] **E-commerce (Loja Aurora)**: a Consultora deve falar de clique → compra (página de produto, checkout), nunca de "0 leads" ou rastreamento de leads.
 - [ ] **Markdown no chat (04/12)**: na Cassie (cliente e gestor) e na Comunicação Persuasiva, respostas com negrito, listas e tabela aparecem formatadas — sem `**` nem `|` soltos; tabela larga rola de lado no celular sem quebrar a tela.
+
+## 65. Métricas com fonte única (06/12)
+- [ ] **Clínica Sorriso (demo)**: mudar o plano para Dominação na ficha e conferir que a mensalidade vira R$ 3.500 no Resumo financeiro, com a data da próxima mensalidade (dia 20).
+- [ ] **Mesmo número em todo lugar**: Dashboard do Cliente, Portal do Gestor (Métricas de Performance), Relatórios › Histórico Mensal, PDF baixado e uma pergunta ao Analista da Cassie — investimento, leads, custo por lead, vendas, CPA, receita e ROAS iguais, e o período escrito no topo.
+- [ ] **Vendas do mês**: informar um número diferente e ver CPA, receita estimada e ROAS mudarem na hora; registrar uma etiqueta "Venda" e confirmar que as Vendas do mês NÃO mudam.
+- [ ] **Novo cliente**: cadastrar um cliente de teste e ver a data de contratação de hoje e a próxima mensalidade no dia 20 do mês seguinte (apagar depois).
+- [ ] **Meta Ads real**: depois do próximo sync de um cliente com Meta, conferir se "Conversões (plataformas)" bate com os resultados do Gerenciador (só leads/compras/conversas, sem engajamento).
+- [ ] **Do dia 7 em diante**: a projeção do mês e o aviso de ritmo de verba voltam a aparecer (Analista, Auditora e Análise do Gestor).
+

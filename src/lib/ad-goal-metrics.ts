@@ -1,10 +1,10 @@
 // Ametista Conversões — Fase 53: valor de uma métrica nas contas de anúncio
 // (últimos 30 dias) — usado na coluna "Real (30 dias)" do "Montar funil".
-// Mesmas fórmulas do card de Performance (`computeRateMetrics`). Faturamento
+// Mesmas fórmulas do módulo único (`rateMetrics`). Faturamento
 // e ROAS não entram (Fase 58: vêm das vendas do mês informadas pelo cliente,
 // não de estimativa). O progresso automático das metas (mês corrente) é
 // calculado no banco — migration-102/106.
-import { computeRateMetrics } from './metrics'
+import { rateMetrics } from './metrics'
 
 export interface AdTotals {
   spend: number
@@ -23,7 +23,7 @@ const round2 = (value: number | null) => (value == null ? null : Math.round(valu
  * Faturamento/ROAS sem "Leads p/ fechar 1 venda"/"Ticket médio" na ficha). */
 export function adMetricValue(metricType: string | null, totals: AdTotals): number | null {
   const { spend, clicks, impressions, conversions } = totals
-  const rates = computeRateMetrics(spend, clicks, impressions, conversions)
+  const rates = rateMetrics(spend, clicks, impressions, conversions)
   switch (metricType) {
     case 'leads':
     case 'conversoes':
@@ -32,8 +32,8 @@ export function adMetricValue(metricType: string | null, totals: AdTotals): numb
       return clicks
     case 'impressoes':
       return impressions
-    case 'cpa':
-      return round2(rates.cpa)
+    case 'cpl':
+      return round2(rates.costPerConversion)
     case 'cpc':
       return round2(rates.cpc)
     case 'ctr':

@@ -17,8 +17,6 @@ import type { Client90DayMilestoneRecord, ManagerAnalysisRecord, ManagerClientRe
 import {
   useAllClientTasks,
   useClient90DayMilestones,
-  useClientLeadStatusCountsForMonth,
-  useClientPerformanceSnapshots,
   useCreateManagerAnalysis,
   useCreateOptimizationLogEntry,
   useOptimizationUsageForPeriod,
@@ -27,17 +25,16 @@ import {
 } from '@/hooks/useManagerPortalData'
 import { type ManagerAnalysisDraft, suggestManagerAnalysisDraft } from '@/lib/cassie'
 import { formatCurrency, formatDate, formatMultiplier, formatNumber, formatPercent } from '@/lib/format'
+import { useClientLeadStatusCountsForMonth } from '@/hooks/useManagerPortalData'
 import {
   type AnalysisPlan,
   type AnalysisTipo,
   analysisCadenceLabel,
-  daysElapsedInPeriod,
-  previousAnalysisPeriod,
   resolveAnalysisPeriod,
 } from '@/lib/manager-analysis'
-import { computeMediaBudgetModifier, projectMonthSpend } from '@/lib/media-budget-modifier'
-import { monthStartIso, salesForMonth, useClientMonthlySales } from '@/hooks/useMonthlySales'
-import { aggregateSnapshotKpisForRange, computeMonthFinancials } from '@/lib/metrics'
+import { computeMediaBudgetModifier } from '@/lib/media-budget-modifier'
+import { useClientMetrics, withLiveGoalValues } from '@/hooks/useMetrics'
+import { last7DaysSpend, periodLabel, projectedMonthSpend } from '@/lib/metrics'
 import { pctChangeLabel } from '@/lib/pdf-report'
 import { planLimitsFor } from '@/lib/plan-limits'
 import { milestone90dStatusLabels } from '@/lib/status-styles'
@@ -139,12 +136,12 @@ export function ManagerAnalysisFormDialog({ trigger, client, analysis, clientGoa
   const period = analysis
     ? { periodStart: analysis.period_start, periodEnd: analysis.period_end }
     : resolveAnalysisPeriod(plan, tipo)
-  const previousPeriod = previousAnalysisPeriod(plan, tipo, period.periodStart)
 
-  const { data: snapshots } = useClientPerformanceSnapshots(client.id)
-  const { data: monthlySales } = useClientMonthlySales(client.id)
+  // Números do bloco automático: o MÊS da análise (mesmo hook e mesmo
+  // período do Dashboard/Relatórios — vendas e receita só existem por mês).
+  const { data: monthData } = useClientMetrics(client.id, period.periodStart)
+  // Só pra "leads parados em Novo" (contagem operacional, não métrica).
   const { data: leadCounts } = useClientLeadStatusCountsForMonth(client.id, period.periodStart, period.periodEnd)
-  const { data: prevLeadCounts } = useClientLeadStatusCountsForMonth(client.id, previousPeriod.periodStart, previousPeriod.periodEnd)
   const { data: usage } = useOptimizationUsageForPeriod(client.id, period.periodStart, period.periodEnd)
   const { data: milestones } = useClient90DayMilestones(plan === 'validacao' ? client.id : null)
   const { data: allClientTasks } = useAllClientTasks()
@@ -158,26 +155,7 @@ export function ManagerAnalysisFormDialog({ trigger, client, analysis, clientGoa
   const [saving, setSaving] = useState<'draft' | 'publish' | null>(null)
   const [suggesting, setSuggesting] = useState(false)
 
-  const numbers = useMemo(() => {
-    const kpis = aggregateSnapshotKpisForRange(snapshots ?? [], period.periodStart, period.periodEnd)
-    const prevKpis = aggregateSnapshotKpisForRange(snapshots ?? [], previousPeriod.periodStart, previousPeriod.periodEnd)
-    // Fase 58 — vendas são informadas por MÊS: Receita/ROAS são os do mês do
-    // período (rótulo "(mês)"), inclusive em análise semanal/quinzenal.
-    const monthOf = (iso: string) => {
-      const [y, m] = iso.split('-').map(Number)
-      return computeMonthFinancials(snapshots ?? [], y, m, salesForMonth(monthlySales, monthStartIso(y, m)), client.average_ticket)
-    }
-    const current = monthOf(period.periodStart)
-    const previous = monthOf(previousPeriod.periodStart)
-    return {
-      kpis,
-      prevKpis,
-      revenue: current.revenue,
-      prevRevenue: previous.revenue,
-      roas: current.roas,
-      prevRoas: previous.roas,
-    }
-  }, [snapshots, monthlySales, period.periodStart, period.periodEnd, previousPeriod.periodStart, previousPeriod.periodEnd, client.average_ticket])
+  const numbers = monthData ? { m: monthData.current.metrics, prev: monthData.previous.metrics, period: monthData.current.period } : null
 
   const overdueTasks = clientTasks.filter((t) => t.status !== 'done' && t.due_date && t.due_date < new Date().toISOString().slice(0, 10))
 
@@ -193,15 +171,12 @@ export function ManagerAnalysisFormDialog({ trigger, client, analysis, clientGoa
   // período da análise (quinzena/semana), que já era o bug original:
   // projetava o RESTO DA QUINZENA como se fosse o mês inteiro.
   const budgetModifier = useMemo(() => {
-    const [y, m] = period.periodStart.split('-').map(Number)
-    const monthStart = `${y}-${String(m).padStart(2, '0')}-01`
-    const lastDay = new Date(y, m, 0).getDate()
-    const monthEnd = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
-    const monthKpis = aggregateSnapshotKpisForRange(snapshots ?? [], monthStart, monthEnd)
-    const elapsed = Math.min(daysElapsedInPeriod(monthStart), lastDay)
-    const projected = projectMonthSpend(monthKpis.spend, elapsed, lastDay)
+    if (!monthData) return null
+    const cur = monthData.current
+    const projected = projectedMonthSpend(cur.metrics.spend, last7DaysSpend(cur.daily, cur.period), cur.period)
+    if (projected == null) return null
     return { projected, modifier: computeMediaBudgetModifier(plan, projected) }
-  }, [plan, period.periodStart, snapshots])
+  }, [plan, monthData])
 
   function handleOpenChange(next: boolean) {
     setOpen(next)
@@ -386,19 +361,26 @@ export function ManagerAnalysisFormDialog({ trigger, client, analysis, clientGoa
         </p>
 
         <div className="rounded-lg bg-secondary/50 p-3">
-          <p className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground/70">Números do período (automático)</p>
-          {numberRow('Investimento', formatCurrency(numbers.kpis.spend), pctChangeLabel(numbers.kpis.spend, numbers.prevKpis.spend))}
-          {numberRow('Receita (mês)', formatCurrency(numbers.revenue), pctChangeLabel(numbers.revenue, numbers.prevRevenue))}
-          {numberRow('ROAS (mês)', formatMultiplier(numbers.roas), pctChangeLabel(numbers.roas, numbers.prevRoas))}
-          {numberRow('CPA', formatCurrency(numbers.kpis.cpa), pctChangeLabel(numbers.kpis.cpa, numbers.prevKpis.cpa))}
-          {numberRow('CTR', formatPercent(numbers.kpis.ctr))}
-          {numberRow('Conversões', formatNumber(numbers.kpis.conversions), pctChangeLabel(numbers.kpis.conversions, numbers.prevKpis.conversions))}
-          {numberRow('Leads', formatNumber(leadCounts?.leads ?? null), pctChangeLabel(leadCounts?.leads ?? null, prevLeadCounts?.leads ?? null))}
-          {numberRow('Vendas', formatNumber(leadCounts?.vendas ?? null), pctChangeLabel(leadCounts?.vendas ?? null, prevLeadCounts?.vendas ?? null))}
+          <p className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground/70">
+            Números do mês (automático){numbers ? ` — ${periodLabel(numbers.period)}` : ''}
+          </p>
+          {numbers && (
+            <>
+              {numberRow('Investimento', formatCurrency(numbers.m.spend), pctChangeLabel(numbers.m.spend, numbers.prev.spend))}
+              {numberRow('Leads', formatNumber(numbers.m.leads), pctChangeLabel(numbers.m.leads, numbers.prev.leads))}
+              {numberRow('Custo por lead', formatCurrency(numbers.m.costPerLead), pctChangeLabel(numbers.m.costPerLead, numbers.prev.costPerLead))}
+              {numberRow('Vendas', formatNumber(numbers.m.sales), pctChangeLabel(numbers.m.sales, numbers.prev.sales))}
+              {numberRow('CPA (custo por venda)', formatCurrency(numbers.m.cpa), pctChangeLabel(numbers.m.cpa, numbers.prev.cpa))}
+              {numberRow(numbers.m.revenueEstimated ? 'Receita estimada' : 'Receita', formatCurrency(numbers.m.revenue), pctChangeLabel(numbers.m.revenue, numbers.prev.revenue))}
+              {numberRow('ROAS', formatMultiplier(numbers.m.roas), pctChangeLabel(numbers.m.roas, numbers.prev.roas))}
+              {numberRow('CTR', formatPercent(numbers.m.ctr))}
+              {numberRow('Conversões (plataformas)', formatNumber(numbers.m.conversions), pctChangeLabel(numbers.m.conversions, numbers.prev.conversions))}
+            </>
+          )}
           {clientGoals.length > 0 && (
             <div className="mt-2 border-t border-[#1A2540] pt-2">
               <p className="mb-1 text-[11px] uppercase tracking-wide text-muted-foreground/70">Metas SMART atuais</p>
-              {clientGoals.map((g) => (
+              {withLiveGoalValues(clientGoals, () => monthData?.current).map((g) => (
                 <p key={g.id} className="text-xs text-muted-foreground">
                   {g.title}: {g.current_value ?? 0} de {g.target_value ?? 0}
                 </p>
@@ -508,7 +490,7 @@ export function ManagerAnalysisFormDialog({ trigger, client, analysis, clientGoa
                 <div className="rounded-lg bg-secondary/50 p-3 text-sm">
                   <p className="mb-1 text-[11px] uppercase tracking-wide text-muted-foreground/70">Saúde do atendimento (automático)</p>
                   <p className="text-muted-foreground">
-                    Taxa lead → venda: {formatPercent(leadCounts?.leadToSaleRate ?? null)} · Leads parados em "Novo":{' '}
+                    Taxa lead → venda (mês): {formatPercent(monthData?.current.metrics.leadToSale ?? null)} · Leads parados em "Novo":{' '}
                     {leadCounts?.parados_em_novo ?? 0}
                   </p>
                 </div>

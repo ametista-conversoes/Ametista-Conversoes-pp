@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCircle2, DollarSign, Gauge, Target, TrendingUp } from 'lucide-react'
+import { CheckCircle2, Coins, DollarSign, Gauge, ShoppingCart, Target, TrendingUp, Users } from 'lucide-react'
 import { AssignedTasksCard } from '@/components/dashboard/AssignedTasksCard'
 import { EmergencyPauseButton } from '@/components/dashboard/EmergencyPauseButton'
 import { FinancialSummaryCard } from '@/components/dashboard/FinancialSummaryCard'
@@ -17,16 +17,15 @@ import { useAuth } from '@/contexts/AuthContext'
 import {
   useAlerts,
   useClient,
-  usePerformanceSnapshots,
   usePublishedManagerAnalysesForClient,
   useSmartGoals,
   useTasks,
   useUpcomingMeetings,
 } from '@/hooks/useClientPortalData'
-import { monthStartIso, salesForMonth, useClientMonthlySales } from '@/hooks/useMonthlySales'
-import { formatCurrency, formatMultiplier, formatNumber, getTodayIsoDate } from '@/lib/format'
+import { useClientMetrics, withLiveGoalValues } from '@/hooks/useMetrics'
+import { formatCurrency, formatMultiplier, formatNumber } from '@/lib/format'
 import { kpiDescriptions } from '@/lib/kpi-descriptions'
-import { aggregateSnapshotKpis, buildMetricSeries, computeMonthFinancials, type MetricKey } from '@/lib/metrics'
+import { nextFeeDueDate, periodLabel, seriesFor, type MetricKey } from '@/lib/metrics'
 
 interface MetricDetailConfig {
   label: string
@@ -37,46 +36,34 @@ interface MetricDetailConfig {
 export default function Dashboard() {
   const { clientId } = useAuth()
   const { data: client, isLoading: loadingClient, isError: clientIsError } = useClient()
-  const { data: snapshots, isLoading: loadingSnapshots, isError: snapshotsIsError } = usePerformanceSnapshots()
+  const { data: metricsData, isLoading: loadingMetrics, isError: metricsIsError } = useClientMetrics(clientId)
   const { data: tasks } = useTasks()
   const { data: meetings } = useUpcomingMeetings()
   const { data: goals } = useSmartGoals()
   const { data: alerts } = useAlerts()
   const { data: managerAnalyses } = usePublishedManagerAnalysesForClient()
-  const { data: monthlySales } = useClientMonthlySales(clientId)
   const [selectedMetric, setSelectedMetric] = useState<MetricKey | null>(null)
 
   if (!clientId) {
     return <UnlinkedClientNotice page="um Dashboard" />
   }
 
-  if (loadingClient || loadingSnapshots) {
+  if (loadingClient || loadingMetrics) {
     return <p className="text-sm text-muted-foreground">Carregando...</p>
   }
 
-  if (clientIsError || snapshotsIsError) {
+  if (clientIsError || metricsIsError || !metricsData) {
     return <p className="text-sm text-destructive">Erro ao carregar os dados. Tente novamente.</p>
   }
 
-  const snapshotList = snapshots ?? []
-  const kpis = aggregateSnapshotKpis(snapshotList)
-  // Fase 58 — Receita/ROAS do mês corrente, das vendas que o cliente informa.
-  const [year, month] = getTodayIsoDate().split('-').map(Number)
-  const monthSales = salesForMonth(monthlySales, monthStartIso())
-  const { spend: monthSpend, revenue, roas } = computeMonthFinancials(
-    snapshotList,
-    year,
-    month,
-    monthSales,
-    client?.average_ticket ?? null,
-  )
+  const { current } = metricsData
+  const m = current.metrics
+  const liveGoals = withLiveGoalValues(goals ?? [], () => current)
+  const contractStart = client?.contract_start_date ?? null
 
   const metricConfigs: Partial<Record<MetricKey, MetricDetailConfig>> = {
-    spend: { label: 'Investimento', currentValue: kpis.spend, formatValue: formatCurrency },
-    revenue: { label: 'Receita', currentValue: revenue, formatValue: formatCurrency },
-    roas: { label: 'ROAS', currentValue: roas, formatValue: formatMultiplier },
-    cpa: { label: 'CPA', currentValue: kpis.cpa, formatValue: formatCurrency },
-    conversions: { label: 'Conversões', currentValue: kpis.conversions, formatValue: formatNumber },
+    spend: { label: 'Investimento', currentValue: m.spend, formatValue: formatCurrency },
+    conversions: { label: 'Conversões (plataformas)', currentValue: m.conversions, formatValue: formatNumber },
   }
   const selectedMetricConfig = selectedMetric ? metricConfigs[selectedMetric] : undefined
 
@@ -86,35 +73,56 @@ export default function Dashboard() {
         <div>
           <p className="text-sm text-muted-foreground">Portal Cliente</p>
           <h1 className="text-2xl font-semibold text-foreground">Dashboard</h1>
+          <p className="text-sm text-muted-foreground" data-metric="period">
+            Período: {periodLabel(current.period)}
+          </p>
         </div>
         <EmergencyPauseButton />
       </div>
 
       <div className="content-grid-container">
         <div className="content-grid gap-4">
-          <KpiCard
-            label="Investimento"
-            value={formatCurrency(kpis.spend)}
-            icon={DollarSign}
-            description={kpiDescriptions.investimento}
-            onClick={() => setSelectedMetric('spend')}
-          />
-          <KpiCard label="Receita (mês)" value={formatCurrency(revenue)} icon={TrendingUp} description={kpiDescriptions.receita} />
-          <KpiCard label="ROAS (mês)" value={formatMultiplier(roas)} icon={Gauge} description={kpiDescriptions.roas} />
-          <KpiCard
-            label="CPA"
-            value={formatCurrency(kpis.cpa)}
-            icon={Target}
-            description={kpiDescriptions.cpa}
-            onClick={() => setSelectedMetric('cpa')}
-          />
-          <KpiCard
-            label="Conversões"
-            value={formatNumber(kpis.conversions)}
-            icon={CheckCircle2}
-            description={kpiDescriptions.conversoes}
-            onClick={() => setSelectedMetric('conversions')}
-          />
+          <div data-metric="spend">
+            <KpiCard
+              label="Investimento"
+              value={formatCurrency(m.spend)}
+              icon={DollarSign}
+              description={kpiDescriptions.investimento}
+              onClick={() => setSelectedMetric('spend')}
+            />
+          </div>
+          <div data-metric="leads">
+            <KpiCard label="Leads" value={formatNumber(m.leads)} icon={Users} description={kpiDescriptions.leads} />
+          </div>
+          <div data-metric="costPerLead">
+            <KpiCard label="Custo por lead" value={formatCurrency(m.costPerLead)} icon={Coins} description={kpiDescriptions.custoPorLead} />
+          </div>
+          <div data-metric="sales">
+            <KpiCard label="Vendas" value={formatNumber(m.sales)} icon={ShoppingCart} description={kpiDescriptions.vendas} />
+          </div>
+          <div data-metric="cpa">
+            <KpiCard label="CPA (custo por venda)" value={formatCurrency(m.cpa)} icon={Target} description={kpiDescriptions.cpa} />
+          </div>
+          <div data-metric="revenue">
+            <KpiCard
+              label={m.revenueEstimated ? 'Receita estimada' : 'Receita'}
+              value={formatCurrency(m.revenue)}
+              icon={TrendingUp}
+              description={kpiDescriptions.receita}
+            />
+          </div>
+          <div data-metric="roas">
+            <KpiCard label="ROAS" value={formatMultiplier(m.roas)} icon={Gauge} description={kpiDescriptions.roas} />
+          </div>
+          <div data-metric="conversions">
+            <KpiCard
+              label="Conversões (plataformas)"
+              value={formatNumber(m.conversions)}
+              icon={CheckCircle2}
+              description={kpiDescriptions.conversoes}
+              onClick={() => setSelectedMetric('conversions')}
+            />
+          </div>
         </div>
       </div>
 
@@ -133,8 +141,8 @@ export default function Dashboard() {
           <AssignedTasksCard tasks={tasks ?? []} />
           {clientId && <WeeklyLabelsCard clientId={clientId} />}
           {clientId && <MonthlySalesCard clientId={clientId} />}
-          <FinancialSummaryCard monthlyFee={client?.monthly_fee ?? null} spend={monthSpend} revenue={revenue} />
-          <GoalsProgressCard goals={goals ?? []} />
+          <FinancialSummaryCard metrics={m} nextFeeDue={m.agencyFee != null && contractStart ? nextFeeDueDate(contractStart) : null} />
+          <GoalsProgressCard goals={liveGoals} />
           <LatestManagerAnalysisCard analyses={managerAnalyses ?? []} />
           <NotificationsCard alerts={alerts ?? []} />
         </div>
@@ -144,9 +152,9 @@ export default function Dashboard() {
         <MetricDetailDialog
           open
           onOpenChange={(open) => !open && setSelectedMetric(null)}
-          label={selectedMetricConfig.label}
+          label={`${selectedMetricConfig.label} — ${periodLabel(current.period)}`}
           currentValue={selectedMetricConfig.currentValue}
-          series={buildMetricSeries(snapshotList, selectedMetric)}
+          series={seriesFor(current.daily, selectedMetric)}
           formatValue={selectedMetricConfig.formatValue}
         />
       )}

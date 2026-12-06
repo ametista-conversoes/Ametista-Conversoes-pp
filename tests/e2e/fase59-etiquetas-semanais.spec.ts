@@ -3,7 +3,8 @@ import { getAuthenticatedClient, loginAs } from './fixtures.js'
 import { recentWeekStarts, weekMonthIso } from '../../src/lib/label-funnel.js'
 
 // Fase 59 — o cliente registra a contagem semanal das etiquetas do WhatsApp
-// no Dashboard; a soma de "Venda" das semanas vira as "Vendas do mês". Usa a
+// no Dashboard. Desde a fonte única de métricas (05/12/2026), a etiqueta
+// "Venda" serve só ao funil: NÃO muda as "Vendas do mês" (definição 5). Usa a
 // 4ª semana do seletor (a mais antiga); as linhas criadas são apagadas no fim
 // e as vendas do mês voltam ao valor de antes.
 const today = new Date()
@@ -34,7 +35,7 @@ test.afterAll(async () => {
   }
 })
 
-test('cliente registra as etiquetas da semana e as vendas do mês viram a soma', async ({ page }) => {
+test('cliente registra as etiquetas da semana e as vendas do mês não mudam', async ({ page }) => {
   await loginAs(page, 'cliente')
   await page.goto('/dashboard')
   const card = page.locator('div.rounded-xl', { has: page.getByText('Etiquetas da semana', { exact: true }) })
@@ -50,10 +51,8 @@ test('cliente registra as etiquetas da semana e as vendas do mês viram a soma',
   await expect(card).toContainText('Registrada')
 
   const gestor = await getAuthenticatedClient('gestor')
-  const { data: weeks } = await gestor.from('client_weekly_labels').select('week_start, venda').eq('client_id', clientId)
-  const expected = (weeks ?? []).filter((w) => weekMonthIso(w.week_start) === MONTH).reduce((sum, w) => sum + w.venda, 0)
-  const { data: sales } = await gestor.from('client_monthly_sales').select('sales').eq('client_id', clientId).eq('month', MONTH).single()
-  expect(sales?.sales).toBe(expected)
+  const { data: sales } = await gestor.from('client_monthly_sales').select('sales').eq('client_id', clientId).eq('month', MONTH).maybeSingle()
+  expect(sales?.sales ?? null).toBe(previousSales)
 })
 
 test('gestor vê o funil das etiquetas na ficha do cliente', async ({ page }) => {

@@ -56,6 +56,7 @@ export function useSaveMonthlySales() {
     onSuccess: (_data, { clientId }) => {
       // O gatilho no banco já recalculou metas e relatório do mês.
       queryClient.invalidateQueries({ queryKey: ['monthly-sales', clientId] })
+      queryClient.invalidateQueries({ queryKey: ['client-metrics', clientId] })
       queryClient.invalidateQueries({ queryKey: ['manager-smart-goals'] })
       queryClient.invalidateQueries({ queryKey: ['smart-goals', clientId] })
       queryClient.invalidateQueries({ queryKey: ['monthly-report'] })

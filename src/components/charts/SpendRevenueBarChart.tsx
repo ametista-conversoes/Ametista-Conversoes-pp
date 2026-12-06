@@ -9,7 +9,7 @@ export interface ChannelBreakdown {
   // Fase 48.3 — só usados na tabela por canal do relatório em PDF
   // (mês selecionado); o gráfico de barras em si não os lê.
   conversoes?: number
-  cpa?: number | null
+  custoPorConversao?: number | null
 }
 
 interface SpendRevenueBarChartProps {

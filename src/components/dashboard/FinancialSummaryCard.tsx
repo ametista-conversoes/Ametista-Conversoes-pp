@@ -1,23 +1,22 @@
 import { Wallet } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { formatCurrency } from '@/lib/format'
+import { formatCurrency, formatDate } from '@/lib/format'
+import { periodLabel, type Metrics } from '@/lib/metrics'
 import { cn } from '@/lib/utils'
 
 interface FinancialSummaryCardProps {
-  monthlyFee: number | null
-  spend: number
-  revenue: number | null
+  metrics: Metrics
+  /** Próximo vencimento da mensalidade (AAAA-MM-DD), se houver plano. */
+  nextFeeDue?: string | null
 }
 
-export function FinancialSummaryCard({ monthlyFee, spend, revenue }: FinancialSummaryCardProps) {
-  const totalCost = spend + (monthlyFee ?? 0)
-  const profit = revenue != null ? revenue - totalCost : null
-
+/** Resumo financeiro do período — todos os valores vêm de `computeMetrics`. */
+export function FinancialSummaryCard({ metrics: m, nextFeeDue }: FinancialSummaryCardProps) {
   const rows = [
-    { label: 'Investimento em mídia', value: spend },
-    { label: 'Mensalidade da agência', value: monthlyFee },
-    { label: 'Gasto total', value: totalCost },
-    { label: 'Receita gerada', value: revenue },
+    { key: 'spend', label: 'Investimento em mídia', value: m.spend },
+    { key: 'agencyFee', label: 'Mensalidade da agência', value: m.agencyFee },
+    { key: 'totalCost', label: 'Gasto total', value: m.totalCost },
+    { key: 'revenue', label: m.revenueEstimated ? 'Receita estimada' : 'Receita', value: m.revenue },
   ]
 
   return (
@@ -27,23 +26,30 @@ export function FinancialSummaryCard({ monthlyFee, spend, revenue }: FinancialSu
           <Wallet className="h-4 w-4 text-purple-400" />
           Resumo financeiro
         </CardTitle>
+        <p className="text-xs text-muted-foreground">{periodLabel(m.period)}</p>
       </CardHeader>
       <CardContent className="space-y-3 p-0 pt-4">
         {rows.map((row) => (
-          <div key={row.label} className="flex items-center justify-between text-sm">
+          <div key={row.key} className="flex items-center justify-between text-sm" data-metric={`financial-${row.key}`}>
             <span className="text-muted-foreground">{row.label}</span>
             <span className="font-medium text-foreground">{formatCurrency(row.value)}</span>
           </div>
         ))}
-        <div className="flex items-center justify-between border-t border-[#1A2540] pt-3 text-sm">
-          <span className="text-muted-foreground">Lucro</span>
-          <span className={cn('font-semibold', profit == null ? 'text-foreground' : profit >= 0 ? 'text-emerald-400' : 'text-destructive')}>
-            {formatCurrency(profit)}
+        <div className="flex items-center justify-between border-t border-[#1A2540] pt-3 text-sm" data-metric="financial-estimatedResult">
+          <span className="text-muted-foreground">Resultado estimado</span>
+          <span
+            className={cn(
+              'font-semibold',
+              m.estimatedResult == null ? 'text-foreground' : m.estimatedResult >= 0 ? 'text-emerald-400' : 'text-destructive',
+            )}
+          >
+            {formatCurrency(m.estimatedResult)}
           </span>
         </div>
+        {nextFeeDue && <p className="text-xs text-muted-foreground">Próxima mensalidade: {formatDate(nextFeeDue)}</p>}
         <p className="pt-2 text-xs text-muted-foreground/70">
-          Os valores exibidos são estimativas com base nos dados reportados pelas plataformas de anúncio e podem
-          apresentar pequenas variações em relação aos valores oficiais de faturamento.
+          Resultado estimado = receita − (investimento + mensalidade). É uma estimativa: não considera impostos nem outros
+          custos do negócio{m.revenueEstimated ? ', e a receita é estimada por vendas × ticket médio' : ''}.
         </p>
       </CardContent>
     </Card>

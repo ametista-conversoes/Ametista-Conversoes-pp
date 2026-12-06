@@ -16,13 +16,14 @@ describe('monthKpis (mesmas fórmulas do dashboard)', () => {
     const k = monthKpis({ month: '2026-10-01', spend: 1000, sales: 10, ...base })
     expect(k.ctr).toBe(2)
     expect(k.cpc).toBe(2.5)
-    expect(k.cpa).toBe(40)
+    expect(k.cpa).toBe(100) // custo por venda: 1000 ÷ 10 vendas
+    expect(k.costPerConversion).toBe(40) // 1000 ÷ 25 conversões
     expect(k.costPerLead).toBe(20)
     expect(k.revenue).toBe(5000)
     expect(k.roas).toBe(5)
   })
 
-  it('sem vendas informadas, receita e ROAS ficam nulos', () => {
+  it('sem vendas, CPA, receita e ROAS ficam nulos', () => {
     const k = monthKpis({ month: '2026-10-01', spend: 1000, sales: null, ...base })
     expect(k.revenue).toBeNull()
     expect(k.roas).toBeNull()
@@ -39,22 +40,22 @@ describe('goalAttainment', () => {
 describe('buildAnalystBlock', () => {
   it('traz projeção do mês parcial, mês anterior e meta, já calculados', () => {
     const months = [
-      monthKpis({ month: '2026-12-01', spend: 1000, sales: null, impressions: 6000, clicks: 120, conversions: 20, leads: 15, average_ticket: 500 }),
-      monthKpis({ month: '2026-11-01', spend: 3000, sales: 12, ...base }),
+      monthKpis({ month: '2026-12-01', spend: 1000, sales: 20, impressions: 6000, clicks: 120, conversions: 20, leads: 15, average_ticket: 500 }, '2026-12-10'),
+      monthKpis({ month: '2026-11-01', spend: 3000, sales: 12, ...base }, '2026-12-10'),
     ]
     const block = buildAnalystBlock(months, [{ title: 'CPA abaixo de R$45', metric_type: 'cpa', target_value: 45, current_value: 50, status: 'at_risk', target_date: null }], '2026-12-10')
     expect(block).toContain('parcial: 10 de 31 dias')
     expect(block).toContain('Investimento | R$ 1.000,00 | R$ 3.100,00 | R$ 3.000,00 | +3,3%')
-    expect(block).toContain('CPA | R$ 50,00')
+    expect(block).toContain('CPA (custo por venda) | R$ 50,00')
     expect(block).toContain('R$ 45,00 ("CPA abaixo de R$45") | 90%')
     expect(block).toContain('novembro de 2026 | R$ 3.000,00')
-    expect(block).toContain('Vendas do mês atual ainda não informadas')
+    expect(block).toContain('Receita = ESTIMADA')
   })
 
   it('nos primeiros dias do mês não projeta nem compara volumes', () => {
     const months = [
-      monthKpis({ month: '2026-12-01', spend: 7000, sales: null, impressions: 6000, clicks: 120, conversions: 20, leads: 15, average_ticket: 500 }),
-      monthKpis({ month: '2026-11-01', spend: 18000, sales: 12, ...base }),
+      monthKpis({ month: '2026-12-01', spend: 7000, sales: null, impressions: 6000, clicks: 120, conversions: 20, leads: 15, average_ticket: 500 }, '2026-12-01'),
+      monthKpis({ month: '2026-11-01', spend: 18000, sales: 12, ...base }, '2026-12-01'),
     ]
     const block = buildAnalystBlock(months, [], '2026-12-01')
     expect(block).toContain('Investimento | R$ 7.000,00 | — | R$ 18.000,00 | s/ base')
@@ -91,8 +92,8 @@ function days(campaign: string, today: string, perDay: (age: number) => Partial<
 const emptyAudit = (today: string): AuditInput => ({
   today,
   plan: 'escala',
-  last7: { spend: 0, conversions: 0 },
-  cpaGoal: null,
+  last7: { spend: 0, conversions: 0, leads: 0 },
+  cplGoal: null,
   monthSpendToDate: 0,
   campaignDays: [],
   overdueClientTasks: [],
@@ -108,15 +109,15 @@ describe('detectRisks', () => {
   const today = '2026-12-15'
 
   it('conta saudável: nenhum risco (sem falso alarme)', () => {
-    expect(detectRisks({ ...emptyAudit(today), campaignDays: days('Saudável', today, () => ({})), last7: { spend: 700, conversions: 14 }, cpaGoal: 60 })).toEqual([])
+    expect(detectRisks({ ...emptyAudit(today), campaignDays: days('Saudável', today, () => ({})), last7: { spend: 700, conversions: 14, leads: 14 }, cplGoal: 60 })).toEqual([])
   })
 
   it('encontra os 8 problemas plantados, ordenados por gravidade', () => {
     const risks = detectRisks({
       ...emptyAudit(today),
       plan: 'validacao',
-      last7: { spend: 1400, conversions: 20 }, // CPA 70 vs meta 50 = +40%
-      cpaGoal: 50,
+      last7: { spend: 1400, conversions: 20, leads: 20 }, // custo por lead 70 vs meta 50 = +40%
+      cplGoal: 50,
       monthSpendToDate: 12000, // 15 dias → projeta 24.800 > 15.000
       campaignDays: [
         ...days('Pixel quebrado', today, (age) => ({ conversions: age <= 2 ? 0 : 3 })),
@@ -128,7 +129,7 @@ describe('detectRisks', () => {
       abTests: [{ title: 'Teste criativo', testType: 'anuncio', startedOn: '2026-10-20', minSpend: null, variants: [] }],
     })
     const titles = risks.map((r) => r.title).join(' | ')
-    expect(titles).toContain('CPA acima da meta')
+    expect(titles).toContain('Custo por lead acima da meta')
     expect(titles).toContain('Conversões zeradas há 3 dias em "Pixel quebrado"')
     expect(titles).toContain('Sinal de fadiga em "Cansada"')
     expect(titles).toContain('Tarefas do cliente atrasadas')
@@ -142,7 +143,7 @@ describe('detectRisks', () => {
   })
 
   it('verba: 1 dia forte no começo do mês não vira alarme (ritmo dos últimos 7 dias)', () => {
-    const risks = detectRisks({ ...emptyAudit('2026-12-01'), plan: 'dominacao', monthSpendToDate: 7000, last7: { spend: 14000, conversions: 300 } })
+    const risks = detectRisks({ ...emptyAudit('2026-12-01'), plan: 'dominacao', monthSpendToDate: 7000, last7: { spend: 14000, conversions: 300, leads: 300 } })
     expect(risks.map((r) => r.title)).not.toContain('Verba do mês projeta passar do limite do plano')
   })
 

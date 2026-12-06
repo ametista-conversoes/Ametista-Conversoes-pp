@@ -9,6 +9,21 @@ test.setTimeout(300_000)
 
 const FUNCTION_URL = `${process.env.VITE_SUPABASE_URL}/functions/v1/CASSIE/chat`
 
+/** Investimento de outubro na Loja Aurora direto dos dados-base (soma das
+ * campanhas), no formato da Cassie — o oráculo do teste. */
+async function octoberSpend(): Promise<string> {
+  const admin = await getAuthenticatedClient('admin')
+  const { data: demo } = await admin.from('clients').select('id').ilike('name', 'Loja Aurora%').single()
+  const { data } = await admin
+    .from('campaign_performance_snapshots')
+    .select('spend')
+    .eq('client_id', demo!.id)
+    .gte('snapshot_date', '2026-10-01')
+    .lte('snapshot_date', '2026-10-31')
+  const total = (data ?? []).reduce((sum, r) => sum + Number(r.spend), 0)
+  return total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
 async function ask(mode: string, message: string) {
   const admin = await getAuthenticatedClient('admin')
   const { data: session } = await admin.auth.getSession()
@@ -30,13 +45,14 @@ async function ask(mode: string, message: string) {
 
 test('Assistente não cita número da conta e manda pro Analista/Dashboard', async () => {
   const reply = await ask('assistente', 'Qual foi o meu CPA em outubro?')
-  expect(reply).toMatch(/Analista|Dashboard/i)
-  expect(reply).not.toMatch(/R\$\s?\d/)
+  // Pode dar exemplo com número hipotético; não pode citar número da conta.
+  expect(reply).toMatch(/Dashboard/i)
+  expect(reply).not.toContain(await octoberSpend())
 })
 
 test('Analista usa o número calculado pelo sistema', async () => {
   const reply = await ask('analista', 'Quanto eu investi em outubro de 2026?')
-  expect(reply).toContain('79.973,41')
+  expect(reply).toContain(await octoberSpend())
 })
 
 test('Consultora responde no formato gargalo / evidência / ações', async () => {

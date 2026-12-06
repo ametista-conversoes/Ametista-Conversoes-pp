@@ -15,7 +15,7 @@ describe('adMetricValue', () => {
     expect(adMetricValue('cliques', totals)).toBe(400)
     expect(adMetricValue('impressoes', totals)).toBe(20000)
     expect(adMetricValue('conversoes', totals)).toBe(25)
-    expect(adMetricValue('cpa', totals)).toBe(40)
+    expect(adMetricValue('cpl', totals)).toBe(40)
     expect(adMetricValue('cpc', totals)).toBe(2.5)
     expect(adMetricValue('ctr', totals)).toBe(2)
     expect(adMetricValue('cpm', totals)).toBe(50)
@@ -27,7 +27,7 @@ describe('adMetricValue', () => {
 
   it('devolve null quando não dá pra calcular', () => {
     const empty: AdTotals = { ...totals, clicks: 0, impressions: 0, conversions: 0 }
-    expect(adMetricValue('cpa', empty)).toBeNull()
+    expect(adMetricValue('cpl', empty)).toBeNull()
     expect(adMetricValue('ctr', empty)).toBeNull()
     expect(adMetricValue('ticket_medio', totals)).toBeNull()
   })

@@ -4,37 +4,19 @@
 //   abaixo dele é 100%; acima, cai proporcionalmente (meta R$45, atual R$90
 //   = 50%). Sem valor atual (0/nulo) = 0%.
 // • As demais: atual ÷ meta.
-// • Métricas automáticas: o valor atual é recalculado no banco a cada hora
-//   (mês corrente) por `refresh_smart_goals_from_ads` (migration-102) —
-//   a lista abaixo TEM que bater com a da função.
+// • Métricas automáticas: o valor atual é calculado pelo módulo único de
+//   métricas (mês corrente), igual em todas as telas.
 
 import { formatCurrency, formatMultiplier, formatNumber, formatPercent } from './format'
+import { AUTO_GOAL_TYPES, LOWER_IS_BETTER } from './metrics'
 
-const LOWER_IS_BETTER = ['cpa', 'cpc', 'cpm']
-
-const AUTO_METRICS = [
-  'orcamento',
-  'impressoes',
-  'cliques',
-  'leads',
-  'conversoes',
-  'cpa',
-  'cpc',
-  'ctr',
-  'cpm',
-  'taxa_conversao',
-  'faturamento',
-  'roas',
-  'leads_qualificados',
-  'vendas',
-]
-
+// Listas vêm do módulo único de métricas (mesmas usadas no cálculo).
 export function isLowerBetterMetric(metricType: string | null | undefined): boolean {
-  return !!metricType && LOWER_IS_BETTER.includes(metricType)
+  return !!metricType && LOWER_IS_BETTER.has(metricType)
 }
 
 export function isAutoGoalMetric(metricType: string | null | undefined): boolean {
-  return !!metricType && AUTO_METRICS.includes(metricType)
+  return !!metricType && AUTO_GOAL_TYPES.has(metricType)
 }
 
 /** Percentual de progresso (arredondado). `capped` limita a 100 (barra); o
@@ -72,7 +54,7 @@ export function formatGoalValue(
   if (unit === 'percent') return formatPercent(value)
   if (unit === 'count') return formatNumber(value)
   const metric = metricType ?? ''
-  if (['orcamento', 'cpa', 'cpc', 'cpm', 'faturamento', 'ticket_medio'].includes(metric)) return formatCurrency(value)
+  if (['orcamento', 'cpa', 'cpl', 'cpc', 'cpm', 'faturamento', 'ticket_medio'].includes(metric)) return formatCurrency(value)
   if (['ctr', 'taxa_conversao'].includes(metric)) return formatPercent(value)
   if (metric === 'roas') return formatMultiplier(value)
   return formatNumber(value)

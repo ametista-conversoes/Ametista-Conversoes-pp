@@ -5,7 +5,7 @@ const base: FunnelInputs = {
   mode: 'verba',
   budget: 3000,
   salesGoal: null,
-  cpa: 30,
+  cpl: 30,
   ctr: 2,
   conversionRate: 5,
   qualificationRate: 40,
@@ -14,7 +14,7 @@ const base: FunnelInputs = {
 }
 
 describe('computeFunnel', () => {
-  it('modo verba: verba ÷ CPA = leads, e sobe o funil pelas taxas', () => {
+  it('modo verba: verba ÷ CPL = leads, e sobe o funil pelas taxas', () => {
     const r = computeFunnel(base)!
     expect(r.leads).toBe(100) // 3000 ÷ 30
     expect(r.clicks).toBe(2000) // 100 ÷ 5%
@@ -23,10 +23,10 @@ describe('computeFunnel', () => {
     expect(r.sales).toBe(10) // 100 ÷ 10
     expect(r.revenue).toBe(15000)
     expect(r.roas).toBe(5)
-    expect(r.impliedCpc).toBe(1.5) // CPA × taxa = 30 × 5%
+    expect(r.impliedCpc).toBe(1.5) // CPL × taxa = 30 × 5%
   })
 
-  it('modo vendas: vendas × leads por venda = leads, verba = leads × CPA', () => {
+  it('modo vendas: vendas × leads por venda = leads, verba = leads × CPL', () => {
     const r = computeFunnel({ ...base, mode: 'vendas', budget: null, salesGoal: 20 })!
     expect(r.leads).toBe(200)
     expect(r.budget).toBe(6000)
@@ -53,7 +53,7 @@ describe('computeFunnel', () => {
 })
 
 describe('auxiliares', () => {
-  it('requiredConversionRate: CPC real ÷ CPA-alvo', () => {
+  it('requiredConversionRate: CPC real ÷ CPL-alvo', () => {
     expect(requiredConversionRate(30, 3)).toBe(10)
     expect(requiredConversionRate(30, null)).toBeNull()
   })
@@ -62,7 +62,7 @@ describe('auxiliares', () => {
     const targets = funnelGoalTargets(base, computeFunnel(base)!)
     expect(targets.orcamento).toBe(3000)
     expect(targets.cliques).toBe(2000)
-    expect(targets.cpa).toBe(30)
+    expect(targets.cpl).toBe(30)
     expect(targets.taxa_conversao).toBe(5)
   })
 

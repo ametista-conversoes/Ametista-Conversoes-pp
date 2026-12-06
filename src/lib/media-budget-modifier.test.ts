@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeMediaBudgetModifier, projectMonthSpend } from '@/lib/media-budget-modifier'
+import { computeMediaBudgetModifier } from '@/lib/media-budget-modifier'
 
 describe('computeMediaBudgetModifier', () => {
   it('dentro da verba incluída, sem modificador', () => {
@@ -71,15 +71,5 @@ describe('computeMediaBudgetModifier', () => {
     expect(result?.rateApplied).toBe(0.01)
     expect(result?.floorModifier).toBe(7_200) // 2% x 360.000
     expect(result?.modifier).toBeCloseTo(7_200, 0)
-  })
-})
-
-describe('projectMonthSpend', () => {
-  it('projeta linearmente a partir do ritmo observado', () => {
-    expect(projectMonthSpend(10_000, 10, 30)).toBeCloseTo(30_000, 0)
-  })
-
-  it('sem dias decorridos, projeção zero (evita divisão por zero)', () => {
-    expect(projectMonthSpend(0, 0, 30)).toBe(0)
   })
 })

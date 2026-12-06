@@ -5,7 +5,6 @@ import { formatCurrency, formatDate } from '@/lib/format'
 export interface TrendPoint {
   date: string
   investimento: number
-  receita: number
 }
 
 interface PerformanceTrendChartProps {
@@ -47,15 +46,6 @@ export function PerformanceTrendChart({ data }: PerformanceTrendChartProps) {
           stroke={CHART_COLORS.investimento}
           strokeWidth={2}
           dot={{ r: 3, fill: CHART_COLORS.investimento, stroke: CHART_SURFACE_COLOR, strokeWidth: 2 }}
-          activeDot={{ r: 5 }}
-        />
-        <Line
-          type="monotone"
-          dataKey="receita"
-          name="Receita"
-          stroke={CHART_COLORS.receita}
-          strokeWidth={2}
-          dot={{ r: 3, fill: CHART_COLORS.receita, stroke: CHART_SURFACE_COLOR, strokeWidth: 2 }}
           activeDot={{ r: 5 }}
         />
       </LineChart>

@@ -83,7 +83,7 @@ export function CampaignTestsTab({ projectId, testType, testMinSpend, links, con
     const known = values.filter((v): v is number => v != null)
     return known.length > 0 ? known.reduce((sum, v) => sum + v, 0) / known.length : null
   }
-  const avgCpa = average(eligibleWithData.map((v) => v.performance?.cpa))
+  const avgCpa = average(eligibleWithData.map((v) => v.performance?.costPerConversion))
   const avgCtr = average(eligibleWithData.map((v) => v.performance?.ctr))
   const avgConversionRate = average(eligibleWithData.map((v) => v.performance?.conversionRate))
   const enoughForComparison = eligibleWithData.length >= 2
@@ -194,7 +194,7 @@ function VariantCard({
     return lowerIsBetter ? value < avg : value > avg
   }
 
-  const cpaBeats = beatsAverage(performance?.cpa, avgCpa, true)
+  const cpaBeats = beatsAverage(performance?.costPerConversion, avgCpa, true)
   const ctrBeats = beatsAverage(performance?.ctr, avgCtr, false)
   const conversionRateBeats = beatsAverage(performance?.conversionRate, avgConversionRate, false)
 
@@ -223,7 +223,7 @@ function VariantCard({
           <p className="text-xs text-muted-foreground">Gasto</p>
           <p className="text-foreground">{formatCurrency(performance?.spend ?? null)}</p>
         </div>
-        <MetricTile label="CPA" value={formatCurrency(performance?.cpa ?? null)} beats={cpaBeats} />
+        <MetricTile label="Custo/conv." value={formatCurrency(performance?.costPerConversion ?? null)} beats={cpaBeats} />
         <MetricTile label="CTR" value={formatPercent(performance?.ctr ?? null)} beats={ctrBeats} />
         <MetricTile
           label="Taxa de Conversão"

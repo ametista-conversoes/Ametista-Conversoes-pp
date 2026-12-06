@@ -4,95 +4,100 @@
 export const kpiDescriptions = {
   // ---------- Portal Cliente (Dashboard, Performance, Relatórios) ----------
   investimento:
-    'Investimento = Valor total aplicado em mídia paga\n\n' +
-    'Quanto foi gasto em anúncios nas plataformas conectadas (Google Ads/Meta Ads), sincronizado automaticamente.\n\n' +
-    'Cálculo: soma do gasto sincronizado dos últimos 30 dias. Sem integração conectada, aparece "—".',
+    'Investimento = Valor aplicado em mídia paga no período\n\n' +
+    'Quanto foi gasto em anúncios no Meta Ads e no Google Ads, sincronizado automaticamente.\n\n' +
+    'Cálculo: soma do gasto diário do Meta + Google no período mostrado no topo da tela (mês civil, horário de Manaus).',
 
   receita:
-    'Receita (mês corrente) = Vendas do mês informadas pelo cliente × Ticket médio\n\n' +
-    'Nenhuma plataforma de anúncio reporta faturamento: o cliente informa no Portal quantas vendas fez no mês, e o app multiplica pelo "Ticket médio" da Central de Informações. Enquanto as vendas do mês não forem informadas, aparece "—".\n\n' +
-    'Cálculo: Vendas informadas do mês × Ticket médio.',
+    'Receita = Faturamento gerado no período\n\n' +
+    'Quando as plataformas informam o valor de cada conversão (ex.: compras numa loja virtual), usamos esse valor. Senão, a receita é ESTIMADA: vendas do mês × Ticket médio da Central de Informações.\n\n' +
+    'Cálculo: valor de conversão das plataformas, ou vendas × ticket médio ("estimada"). Sem vendas, aparece "—".',
 
   gastoTotal:
     'Gasto Total = Investimento em mídia + Mensalidade da agência\n\n' +
-    'Tudo que o cliente gasta no período: o que foi investido em anúncios mais a mensalidade paga pela gestão da agência.\n\n' +
+    'Tudo que o cliente gasta no período: o que foi investido em anúncios mais a mensalidade do plano.\n\n' +
     'Cálculo: Investimento + Mensalidade, no mesmo período.',
 
   lucro:
-    'Resultado (mês corrente) = Receita menos Gasto Total do mês\n\n' +
-    'Quanto sobrou depois de descontar da Receita (vendas informadas × ticket) o investimento em mídia do mês e a mensalidade da agência — mesma fórmula do "Resumo financeiro". Sem as vendas do mês informadas, aparece "—".\n\n' +
-    'Cálculo: Receita do mês − (Investimento do mês + Mensalidade).',
+    'Resultado estimado = Receita menos Gasto Total\n\n' +
+    'Estimativa do que sobrou depois de descontar da Receita o investimento em mídia e a mensalidade da agência. É uma estimativa: não considera impostos nem outros custos do seu negócio.\n\n' +
+    'Cálculo: Receita − (Investimento + Mensalidade), no mesmo período. Sem receita, aparece "—".',
 
   roas:
     'ROAS = Retorno sobre Investimento em Anúncios (Return on Ad Spend)\n\n' +
-    'Mostra quanto foi gerado em receita para cada real investido em anúncios. Um ROAS de 4x significa que cada R$ 1 investido gerou R$ 4 em receita. Cruza a Receita do mês (vendas informadas pelo cliente × ticket médio) com o Investimento real sincronizado do mês.\n\n' +
-    'Cálculo: Receita do mês ÷ Investimento do mês (dia 1 até hoje). Sem vendas informadas, aparece "—".',
+    'Quanto voltou em receita para cada real investido em anúncios. Um ROAS de 4x significa que cada R$ 1 investido gerou R$ 4.\n\n' +
+    'Cálculo: Receita ÷ Investimento, sempre do mesmo período. Sem receita, aparece "—".',
 
   cpa:
-    'CPA = Custo por Aquisição\n\n' +
-    'Quanto custa, em média, conseguir uma conversão (venda, lead, etc.), segundo o que a própria plataforma de anúncio reportou. Quanto menor, mais eficiente a campanha.\n\n' +
-    'Cálculo: Investimento ÷ Conversões, ambos sincronizados dos últimos 30 dias.',
+    'CPA = Custo por Venda (custo por paciente/cliente)\n\n' +
+    'Quanto custou, em média, cada venda do período. Quanto menor, mais eficiente.\n\n' +
+    'Cálculo: Investimento ÷ Vendas do período. Vendas = as informadas no card "Vendas do mês"; sem isso, os leads marcados como Venda.',
+
+  custoPorConversao:
+    'Custo por conversão = Custo de cada resultado reportado pelas plataformas\n\n' +
+    'Diferente do CPA (custo por venda): aqui entram as conversões que o Meta e o Google atribuíram aos anúncios (ex.: formulário enviado, contato no WhatsApp).\n\n' +
+    'Cálculo: Investimento ÷ Conversões (plataformas), no mesmo período.',
 
   conversoes:
-    'Conversões = Número de resultados gerados\n\n' +
-    'Quantidade de ações (vendas, leads, cadastros) que a própria plataforma de anúncio atribuiu às campanhas.\n\n' +
-    'Cálculo: soma das conversões sincronizadas dos últimos 30 dias.',
+    'Conversões (plataformas) = Resultados que o Meta e o Google atribuíram aos anúncios\n\n' +
+    'Contagem das próprias plataformas (ex.: formulário enviado, contato iniciado, compra). Pode ser diferente do número de Leads registrados no app.\n\n' +
+    'Cálculo: soma das conversões reportadas pelo Meta + Google no período.',
 
   ctrMedio:
     'CTR = Taxa de Cliques (Click-Through Rate)\n\n' +
-    'Percentual de pessoas que clicaram no anúncio em relação a quantas o visualizaram — indica o quão atrativo é o criativo.\n\n' +
-    'Cálculo: cliques ÷ impressões dos últimos 30 dias, sincronizados automaticamente.',
+    'Percentual de pessoas que clicaram no anúncio em relação a quantas o viram — indica o quão atrativo é o criativo.\n\n' +
+    'Cálculo: cliques ÷ impressões, no período.',
 
   healthScoreMedio:
     'Health Score = Nota de saúde do cliente\n\n' +
     'Pontuação de 0 a 100 que resume o desempenho geral (performance, financeiro, entrega e relacionamento) — a mesma nota mostrada no Dashboard.\n\n' +
-    'Cálculo: recalculada automaticamente todo dia a partir de metas, tarefas, aprovações, reuniões, incidentes e alertas.',
+    'Cálculo: recalculada automaticamente todo dia a partir de metas, ROAS, tarefas, aprovações, reuniões, incidentes e alertas.',
 
   impressoes:
     'Impressões = Quantas vezes os anúncios foram exibidos\n\n' +
-    'Total de vezes que os anúncios apareceram para alguém nas plataformas conectadas.\n\n' +
-    'Cálculo: soma das impressões sincronizadas de todos os retratos diários.',
+    'Total de vezes que os anúncios apareceram para alguém no Meta Ads e no Google Ads.\n\n' +
+    'Cálculo: soma das impressões do período.',
 
   cliques:
     'Cliques = Quantas vezes os anúncios foram clicados\n\n' +
-    'Total de cliques recebidos pelos anúncios nas plataformas conectadas.\n\n' +
-    'Cálculo: soma dos cliques sincronizados de todos os retratos diários.',
+    'Total de cliques recebidos pelos anúncios no Meta Ads e no Google Ads.\n\n' +
+    'Cálculo: soma dos cliques do período.',
 
   cpc:
     'CPC = Custo por Clique\n\n' +
     'Quanto custa, em média, cada clique recebido nos anúncios. Quanto menor, mais barato o tráfego.\n\n' +
-    'Cálculo: investimento em mídia ÷ número de cliques, no mesmo período.',
+    'Cálculo: Investimento ÷ Cliques, no mesmo período.',
 
   taxaConversao:
-    'Taxa de Conversão = Percentual de cliques que viraram resultado\n\n' +
-    'De cada clique recebido, quantos viraram uma conversão (venda, lead, cadastro) reportada pela plataforma de anúncios.\n\n' +
-    'Cálculo: conversões sincronizadas ÷ cliques, no mesmo período.',
+    'Taxa de Conversão = Percentual de cliques que viraram conversão\n\n' +
+    'De cada clique recebido, quantos viraram uma conversão reportada pelas plataformas.\n\n' +
+    'Cálculo: Conversões (plataformas) ÷ Cliques, no mesmo período.',
 
   leads:
-    'Leads = Volume de contatos recebidos no período\n\n' +
-    'Soma das respostas de formulário sincronizadas (aba Leads) com os leads registrados manualmente, no mês selecionado — diferente da contagem "bruta" da aba Leads, que soma o histórico inteiro. Só aparece pra clientes com pelo menos um projeto do tipo "Leads".\n\n' +
-    'Cálculo: respostas de formulário + leads manuais, dentro do mês selecionado.',
+    'Leads = Contatos recebidos no período\n\n' +
+    'Leads registrados no app (formulário do site, Google Forms e leads manuais), contando só uma vez quem mandou o mesmo telefone ou e-mail no mês.\n\n' +
+    'Cálculo: leads distintos com data dentro do período.',
 
   custoPorLead:
     'Custo por Lead (CPL) = Quanto custou, em média, cada lead recebido\n\n' +
-    'Quanto menor, mais eficiente a captação. Diferente do CPA, que mede o custo por conversão rastreada pela plataforma de anúncio (venda ou lead já qualificado).\n\n' +
-    'Cálculo: Investimento em mídia do mês ÷ Leads do mês.',
+    'Quanto menor, mais eficiente a captação.\n\n' +
+    'Cálculo: Investimento ÷ Leads, no mesmo período.',
 
   vendas:
-    'Vendas = Leads que fecharam negócio no período\n\n' +
-    'Quantos dos leads recebidos no mês (formulário + manuais) já estão marcados com status "Venda".\n\n' +
-    'Cálculo: contagem de leads do mês com status "Venda".',
+    'Vendas = Vendas fechadas no período\n\n' +
+    'O número que você informa no card "Vendas do mês". Se não informar, usamos quantos leads do mês estão marcados como "Venda".\n\n' +
+    'Cálculo: Vendas do mês informadas (ou leads com status Venda).',
 
   taxaLeadVenda:
     'Taxa Lead → Venda = Percentual de leads que viraram venda\n\n' +
-    'De cada lead recebido no mês, quantos já fecharam negócio — indicador de saúde do atendimento/funil comercial, não da campanha em si.\n\n' +
-    'Cálculo: Vendas do mês ÷ Leads do mês.',
+    'De cada lead recebido no período, quantos fecharam negócio — mede o atendimento/comercial, não só a campanha.\n\n' +
+    'Cálculo: Vendas ÷ Leads, no mesmo período.',
 
   // ---------- Portal Gestor (Dashboard Executivo) ----------
   mrrTotal:
     'MRR = Receita Recorrente Mensal (Monthly Recurring Revenue)\n\n' +
     'Quanto a agência fatura por mês com mensalidades de clientes ativos — a base de receita previsível do negócio.\n\n' +
-    'Cálculo: soma da mensalidade dos clientes com status Ativo.',
+    'Cálculo: soma da mensalidade do plano (Validação R$ 1.200, Escala R$ 2.200, Dominação R$ 3.500) dos clientes com status Ativo.',
 
   clientesAtivos:
     'Clientes Ativos = Clientes com contrato em vigor\n\n' +
@@ -127,5 +132,5 @@ export const kpiDescriptions = {
   budgetGerenciado:
     'Budget Gerenciado = Verba de mídia sob gestão da agência\n\n' +
     'Valor total investido em anúncios que a agência está atualmente gerenciando para os clientes.\n\n' +
-    'Cálculo: soma do investimento dos projetos ativos.',
+    'Cálculo: soma do investimento em mídia do mês atual (Meta + Google) dos clientes ativos.',
 } as const

@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
 import { fetchLatestUpdatedAt, latestOf } from '@/lib/nav-activity'
 import { supabase } from '@/lib/supabase'
+import { attachLiveGoalValues } from '@/hooks/useMetrics'
 
 export interface ClientRecord {
   id: string
@@ -11,7 +12,6 @@ export interface ClientRecord {
   email: string | null
   status: string
   plan: string | null
-  monthly_fee: number | null
   health_score: number | null
   health_performance: number | null
   health_financial: number | null
@@ -24,13 +24,15 @@ export interface ClientRecord {
   average_ticket: number | null
   /** Fase 50.A — cliente fictício de demonstração. */
   is_demo: boolean
+  /** Data da contratação (1ª mensalidade; as seguintes vencem dia 20). */
+  contract_start_date: string | null
 }
 
 // Colunas explícitas (sem "*"): "internal_notes" é uma observação
 // interna da agência e nunca deve trafegar pra sessão do próprio
 // cliente, mesmo que nada exiba isso na tela dele hoje.
 const CLIENT_SAFE_COLUMNS =
-  'id, name, company, email, status, plan, monthly_fee, health_score, health_performance, health_financial, health_delivery, health_relationship, phone, logo_url, renewal_date, leads_to_close, average_ticket, is_demo'
+  'id, name, company, email, status, plan, health_score, health_performance, health_financial, health_delivery, health_relationship, phone, logo_url, renewal_date, leads_to_close, average_ticket, is_demo, contract_start_date'
 
 export interface ProjectRecord {
   id: string
@@ -87,6 +89,7 @@ export interface MeetingRecord {
 
 export interface SmartGoalRecord {
   id: string
+  client_id: string
   title: string
   metric_type: string | null
   target_value: number | null
@@ -141,19 +144,6 @@ export interface ApprovalRecord {
   requires_explicit_approval: boolean
 }
 
-export interface PerformanceSnapshotRecord {
-  id: string
-  project_id: string
-  snapshot_date: string
-  spend: number | null
-  revenue: number | null
-  roas: number | null
-  ctr: number | null
-  channel: string | null
-  clicks: number | null
-  impressions: number | null
-  conversions: number | null
-}
 
 export function useClient() {
   const { clientId } = useAuth()
@@ -230,7 +220,7 @@ export function useSmartGoals() {
     queryFn: async () => {
       const { data, error } = await supabase.from('smart_goals').select('*').eq('client_id', clientId as string)
       if (error) throw error
-      return data as SmartGoalRecord[]
+      return attachLiveGoalValues(data as SmartGoalRecord[])
     },
     enabled: !!clientId,
   })
@@ -285,66 +275,7 @@ export function useProjectProblems() {
 }
 
 
-export function usePerformanceSnapshots() {
-  const { clientId } = useAuth()
-  return useQuery({
-    queryKey: ['performance-snapshots', clientId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('performance_snapshots')
-        .select('*')
-        .eq('client_id', clientId as string)
-        .order('snapshot_date', { ascending: true })
-      if (error) throw error
-      return data as PerformanceSnapshotRecord[]
-    },
-    enabled: !!clientId,
-  })
-}
 
-// Fase 21.3: histórico mensal fechado (client_monthly_reports),
-// gerado automaticamente todo dia 1 pelo mês anterior — usado na aba
-// "Histórico Mensal" de Relatórios pra baixar o PDF de um mês
-// específico, sem depender do dado diário bruto continuar existindo.
-export interface MonthlyReportRecord {
-  id: string
-  client_id: string
-  ref_month: string
-  spend: number | null
-  revenue: number | null
-  roas: number | null
-  cpa: number | null
-  ctr: number | null
-  clicks: number | null
-  impressions: number | null
-  conversions: number | null
-  health_score: number | null
-  // Fase 48.2 — leads/vendas reais do mês (form_responses + manual_leads).
-  leads: number | null
-  sales: number | null
-  cost_per_lead: number | null
-  lead_to_sale_rate: number | null
-  generated_at: string
-}
-
-export function useMonthlyReport(year: number, month: number) {
-  const { clientId } = useAuth()
-  const refMonth = `${year}-${String(month).padStart(2, '0')}-01`
-  return useQuery({
-    queryKey: ['monthly-report', clientId, refMonth],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('client_monthly_reports')
-        .select('*')
-        .eq('client_id', clientId as string)
-        .eq('ref_month', refMonth)
-        .maybeSingle()
-      if (error) throw error
-      return data as MonthlyReportRecord | null
-    },
-    enabled: !!clientId,
-  })
-}
 
 // Fase 48.4/48.8 — Análise do Gestor publicada (texto curto que
 // interpreta os números do período) — RLS já garante que o cliente só
@@ -621,6 +552,7 @@ export function useSetLeadStatus() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['leads', clientId] })
+      queryClient.invalidateQueries({ queryKey: ['client-metrics', clientId] })
     },
     onError: () => {
       toast.error('Não foi possível atualizar o status do lead.')
@@ -640,6 +572,7 @@ export function useSetLeadsStatusBulk() {
     },
     onSuccess: (_data, { responseIds }) => {
       queryClient.invalidateQueries({ queryKey: ['leads', clientId] })
+      queryClient.invalidateQueries({ queryKey: ['client-metrics', clientId] })
       toast.success(`${responseIds.length} lead(s) atualizado(s).`)
     },
     onError: () => {

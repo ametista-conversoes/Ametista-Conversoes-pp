@@ -246,7 +246,8 @@ export const goalDeadlineStatusStyles: Record<string, string> = {
 }
 
 export const smartGoalMetricLabels: Record<string, string> = {
-  cpa: 'CPA',
+  cpa: 'CPA (custo por venda)',
+  cpl: 'Custo por lead',
   roas: 'ROAS',
   cpc: 'CPC',
   ctr: 'CTR',

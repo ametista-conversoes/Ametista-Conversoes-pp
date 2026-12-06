@@ -1,10 +1,9 @@
 import type {
   ManagerClientRecord,
   ManagerIncidentRecord,
-  ManagerProjectRecord,
   ManagerTaskRecord,
 } from '@/hooks/useManagerPortalData'
-import type { MetricSeriesPoint } from '@/lib/metrics'
+import { isPlanKey, PLAN_MONTHLY_FEE, type MetricSeriesPoint } from '@/lib/metrics'
 
 export interface ExecutiveKpis {
   mrrTotal: number
@@ -21,19 +20,20 @@ const OPEN_TASK_STATUSES = ['backlog', 'todo', 'in_progress', 'review']
 
 /**
  * Calcula os 8 KPIs do Dashboard Executivo a partir dos dados já
- * carregados (clientes, incidentes, tarefas e projetos da agência
- * inteira, sem filtro por client_id).
+ * carregados. MRR = mensalidade do plano dos clientes ativos; budget
+ * gerenciado = investimento do mês atual (Meta + Google) dos clientes ativos,
+ * somado pelo módulo único de métricas (`monthSpendByClient`).
  */
 export function computeExecutiveKpis(
   clients: ManagerClientRecord[],
   incidents: ManagerIncidentRecord[],
   tasks: ManagerTaskRecord[],
-  projects: ManagerProjectRecord[],
+  monthSpendByClient: Map<string, number>,
 ): ExecutiveKpis {
   const activeClients = clients.filter((c) => c.status === 'active')
   const churnedClients = clients.filter((c) => c.status === 'churned')
 
-  const mrrTotal = activeClients.reduce((sum, c) => sum + (c.monthly_fee ?? 0), 0)
+  const mrrTotal = activeClients.reduce((sum, c) => sum + (isPlanKey(c.plan) ? PLAN_MONTHLY_FEE[c.plan] : 0), 0)
   const churnRate = clients.length > 0 ? (churnedClients.length / clients.length) * 100 : null
   const openIncidents = incidents.filter((i) => i.status === 'open' || i.status === 'in_progress').length
   const atRiskClients = clients.filter((c) => (c.health_score ?? 100) < 50).length
@@ -42,9 +42,7 @@ export function computeExecutiveKpis(
   const doneTasks = tasks.filter((t) => t.status === 'done').length
   const productivity = tasks.length > 0 ? (doneTasks / tasks.length) * 100 : null
 
-  const managedBudget = projects
-    .filter((p) => p.status === 'active')
-    .reduce((sum, p) => sum + (p.spend ?? 0), 0)
+  const managedBudget = activeClients.reduce((sum, c) => sum + (monthSpendByClient.get(c.id) ?? 0), 0)
 
   return {
     mrrTotal,

@@ -10,6 +10,7 @@ import {
 import type { ManagerClientRecord } from '@/hooks/useManagerPortalData'
 import { useUpdateClientStatus } from '@/hooks/useManagerPortalData'
 import { formatCurrency } from '@/lib/format'
+import { isPlanKey, PLAN_MONTHLY_FEE } from '@/lib/metrics'
 import {
   clientProblemStatusLabel,
   clientProblemStatusStyle,
@@ -90,7 +91,7 @@ export function ClientCard({ client, hasProblems }: ClientCardProps) {
         </div>
         <div className="flex items-center justify-between">
           <span className="text-muted-foreground">Mensalidade</span>
-          <span className="font-medium text-foreground">{formatCurrency(client.monthly_fee)}</span>
+          <span className="font-medium text-foreground">{formatCurrency(isPlanKey(client.plan) ? PLAN_MONTHLY_FEE[client.plan] : null)}</span>
         </div>
         <div className="flex items-center justify-between">
           <span className="text-muted-foreground">Health Score</span>

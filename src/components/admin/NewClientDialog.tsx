@@ -24,7 +24,6 @@ const newClientSchema = z.object({
   email: z.string().email('E-mail inválido').optional().or(z.literal('')),
   status: z.enum(['active', 'onboarding', 'paused', 'churned']),
   plan: z.string().optional(),
-  monthlyFee: z.string().optional(),
 })
 
 type NewClientValues = z.infer<typeof newClientSchema>
@@ -35,7 +34,7 @@ export function NewClientDialog() {
 
   const form = useForm<NewClientValues>({
     resolver: zodResolver(newClientSchema),
-    defaultValues: { name: '', company: '', email: '', status: 'onboarding', plan: '', monthlyFee: '' },
+    defaultValues: { name: '', company: '', email: '', status: 'onboarding', plan: '' },
   })
 
   function handleOpenChange(next: boolean) {
@@ -51,7 +50,6 @@ export function NewClientDialog() {
         email: values.email?.trim() ? values.email.trim() : null,
         status: values.status,
         plan: values.plan?.trim() ? values.plan.trim() : null,
-        monthly_fee: values.monthlyFee?.trim() ? Number(values.monthlyFee) : null,
       })
       form.reset()
       setOpen(false)
@@ -166,19 +164,10 @@ export function NewClientDialog() {
               )}
             />
 
-            <FormField
-              control={form.control}
-              name="monthlyFee"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Mensalidade (opcional)</FormLabel>
-                  <FormControl>
-                    <Input type="number" min="0" step="0.01" placeholder="0,00" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <p className="text-xs text-muted-foreground">
+              A mensalidade vem do plano (Validação R$ 1.200, Escala R$ 2.200, Dominação R$ 3.500). A 1ª é paga hoje, na
+              contratação; as seguintes vencem todo dia 20 do mês seguinte.
+            </p>
 
             <DialogFooter>
               <Button type="submit" disabled={form.formState.isSubmitting}>

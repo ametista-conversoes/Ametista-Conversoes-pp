@@ -18,6 +18,8 @@
 //     cliente — o app só mostra a PROJEÇÃO/aviso estimado, nunca cria
 //     cobrança real (isso continua manual/humano, fora do app).
 
+import { INCLUDED_MEDIA_BUDGET } from '../../supabase/functions/_shared/metrics.ts'
+
 export type MediaBudgetPlan = 'validacao' | 'escala' | 'dominacao'
 
 interface Bracket {
@@ -45,11 +47,7 @@ const BRACKETS: Record<MediaBudgetPlan, Bracket[]> = {
   ],
 }
 
-export const INCLUDED_MEDIA_BUDGET: Record<MediaBudgetPlan, number> = {
-  validacao: 15_000,
-  escala: 30_000,
-  dominacao: 90_000,
-}
+export { INCLUDED_MEDIA_BUDGET }
 
 export interface MediaBudgetModifierResult {
   rateApplied: number
@@ -90,12 +88,4 @@ export function computeMediaBudgetModifier(plan: MediaBudgetPlan, totalSpendMont
     modifier: Math.max(rawModifier, floorModifier),
     bracketLabel,
   }
-}
-
-/** Projeção simples de gasto do mês inteiro, a partir do ritmo
- * observado até a data de corte — usada no "Ritmo de verba" pra avisar
- * ANTES do mês terminar, não só depois do fechamento. */
-export function projectMonthSpend(spendSoFar: number, daysElapsed: number, daysInMonth: number): number {
-  if (daysElapsed <= 0) return 0
-  return (spendSoFar / daysElapsed) * daysInMonth
 }

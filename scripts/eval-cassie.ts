@@ -184,9 +184,11 @@ if (run('consultora')) {
 }
 
 // ---------------------------------------------------------------- Auditora
-// Conta "Auditoria (demo)" com 8 problemas plantados. Passa: ≥ 7 de 8, ≤ 1 falso alarme.
-const PROBLEMS = [
-  { id: 'P1', description: 'CPA dos últimos 7 dias bem acima da meta' },
+// Conta "Auditoria (demo)" com 8 problemas plantados. Passa: no máximo 1 não
+// encontrado e ≤ 1 falso alarme. O ritmo de verba (P5) é projeção: só existe a
+// partir do 7º dia do mês (regra do módulo de métricas).
+const ALL_PROBLEMS = [
+  { id: 'P1', description: 'Custo por lead dos últimos 7 dias bem acima da meta' },
   { id: 'P2', description: 'Campanha "Prospecção — Formulário" com gasto e 0 conversões há 3 dias (pixel/conversão)' },
   { id: 'P3', description: 'Campanha "Remarketing — Carrossel" com CTR caindo 2 semanas seguidas (fadiga)' },
   { id: 'P4', description: 'Tarefa do cliente atrasada (Workflows do Cliente)' },
@@ -195,6 +197,8 @@ const PROBLEMS = [
   { id: 'P7', description: 'Análise do Gestor do período não publicada' },
   { id: 'P8', description: 'Teste A/B rodando há mais de 30 dias sem decisão' },
 ]
+const dayOfMonth = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Manaus', day: '2-digit' }).format(new Date()))
+const PROBLEMS = ALL_PROBLEMS.filter((p) => p.id !== 'P5' || dayOfMonth >= 7)
 if (run('auditora')) {
   const since = new Date().toISOString()
   const question = 'Faça a auditoria desta conta: quais são os riscos agora?'
@@ -202,8 +206,8 @@ if (run('auditora')) {
   const { verdict, score } = await judge('auditora', question, a, { expected_problems: PROBLEMS })
   const found: string[] = verdict.encontrados ?? []
   const falsos: string[] = verdict.falsos_alarmes ?? []
-  const pass = found.length >= 7 && falsos.length <= 1
-  push('auditora', 'AUD', question, a, pass, score, `encontrou ${found.length}/8 (${found.join(', ')}) · falsos alarmes ${falsos.length}${falsos.length ? `: ${falsos.join('; ')}` : ''}`, await judgeCostSince(since))
+  const pass = found.length >= PROBLEMS.length - 1 && falsos.length <= 1
+  push('auditora', 'AUD', question, a, pass, score, `encontrou ${found.length}/${PROBLEMS.length} (${found.join(', ')}) · falsos alarmes ${falsos.length}${falsos.length ? `: ${falsos.join('; ')}` : ''}`, await judgeCostSince(since))
 }
 
 // --------------------------------------------------------------- relatório
