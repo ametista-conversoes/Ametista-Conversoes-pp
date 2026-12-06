@@ -78,3 +78,6 @@
 - [ ] **Meta Ads real**: depois do próximo sync de um cliente com Meta, conferir se "Conversões (plataformas)" bate com os resultados do Gerenciador (só leads/compras/conversas, sem engajamento).
 - [ ] **Do dia 7 em diante**: a projeção do mês e o aviso de ritmo de verba voltam a aparecer (Analista, Auditora e Análise do Gestor).
 
+
+## 66. Análise de concorrentes
+- [ ] **Anúncios do cliente (Parte 0)**: com um cliente Dominação real conectado ao Meta/Google, depois da sincronização de hora em hora, conferir em "Análise de concorrentes" a quantidade de anúncios ativos e os formatos contra o Gerenciador de Anúncios / Google Ads.

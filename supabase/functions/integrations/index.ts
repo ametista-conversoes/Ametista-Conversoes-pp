@@ -84,6 +84,8 @@
 
 import { checkMetricAlerts, refreshClientCaches } from '../_shared/metrics-jobs.ts'
 import { metaConversionTotal, type MetaAction } from '../_shared/meta-conversions.ts'
+import { googleAdFormat, metaAdFormat, type AdFormat } from '../_shared/client-ads.ts'
+import { todayIso } from '../_shared/metrics.ts'
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { timingSafeEqual } from 'node:crypto'
 import { parseSiteFormBody, toSiteFormLead } from './site-form.ts'
@@ -1425,6 +1427,8 @@ async function syncConnection(supabase: SupabaseClient, connection: SyncableConn
       conversions: number
       searchRankLostIS: number | null
       searchBudgetLostIS: number | null
+      /** Parcela de impressões de Pesquisa (Google), 0–100. */
+      searchIS?: number | null
       budgetAmount: number | null
       // Tipo de campanha (Search/Display/Vídeo/PMax/...) e valor de
       // conversão informado pela própria plataforma — não é a Receita
@@ -1447,8 +1451,8 @@ async function syncConnection(supabase: SupabaseClient, connection: SyncableConn
     const gaqlQuery = `
       SELECT segments.date, campaign.id, campaign.name, campaign.advertising_channel_type, campaign.status,
              metrics.cost_micros, metrics.clicks, metrics.impressions, metrics.conversions, metrics.conversions_value,
-             metrics.search_rank_lost_impression_share, metrics.search_budget_lost_impression_share, campaign_budget.amount_micros,
-             customer.descriptive_name
+             metrics.search_rank_lost_impression_share, metrics.search_budget_lost_impression_share, metrics.search_impression_share,
+             campaign_budget.amount_micros, customer.descriptive_name
       FROM campaign
       WHERE segments.date DURING LAST_30_DAYS
     `
@@ -1510,6 +1514,8 @@ async function syncConnection(supabase: SupabaseClient, connection: SyncableConn
         const budgetMicros = row.campaignBudget?.amountMicros
         campAcc.searchRankLostIS = rankLostIS != null ? Number(rankLostIS) * 100 : null
         campAcc.searchBudgetLostIS = budgetLostIS != null ? Number(budgetLostIS) * 100 : null
+        const searchIS = row.metrics?.searchImpressionShare
+        campAcc.searchIS = searchIS != null ? Number(searchIS) * 100 : null
         campAcc.budgetAmount = budgetMicros != null ? Number(budgetMicros) / 1_000_000 : null
         campAcc.campaignType = (row.campaign?.advertisingChannelType as string | undefined) ?? campAcc.campaignType
         byCampaign.set(key, campAcc)
@@ -1772,6 +1778,7 @@ async function syncConnection(supabase: SupabaseClient, connection: SyncableConn
     conversions: c.conversions,
     search_rank_lost_impression_share: c.searchRankLostIS,
     search_budget_lost_impression_share: c.searchBudgetLostIS,
+    search_impression_share: c.searchIS ?? null,
     budget_amount: c.budgetAmount,
     campaign_type: c.campaignType,
     conversion_value: c.conversionValue,
@@ -1785,12 +1792,157 @@ async function syncConnection(supabase: SupabaseClient, connection: SyncableConn
     if (campaignUpsertError) return dbSyncError('syncConnection: upsert campaign_performance_snapshots', campaignUpsertError)
   }
 
+  // Anúncios por anúncio (Análise de concorrentes) — só clientes Dominação.
+  // Falha aqui não derruba a sincronização das métricas.
+  try {
+    await syncClientAds(supabase, connection, accessToken, clientId)
+  } catch (e) {
+    await logServerError('integrations', 'syncClientAds', e)
+  }
+
   await supabase
     .from('digital_asset_connections')
     .update({ last_synced_at: new Date().toISOString(), ...(accountName ? { external_account_name: accountName } : {}) })
     .eq('id', connection.id)
 
   return { ok: true, syncedDays: byDate.size }
+}
+
+interface FetchedAd {
+  externalAdId: string
+  externalCampaignId: string | null
+  campaignName: string | null
+  adName: string | null
+  format: AdFormat
+  /** Data real de início (Meta); null quando a plataforma não informa (Google). */
+  startedAt: string | null
+}
+
+/** Anúncios ATIVOS da conta, por anúncio. Meta: /ads com o criativo e a data
+ * de criação. Google: anúncios de grupos ativos + grupos de recursos do
+ * Performance Max (a API não informa a data de criação). */
+async function fetchActiveAds(connection: SyncableConnection, accessToken: string): Promise<FetchedAd[]> {
+  const out: FetchedAd[] = []
+  if (connection.provider === 'meta_ads') {
+    let next: string | null = (() => {
+      const u = new URL(`https://graph.facebook.com/${META_GRAPH_API_VERSION}/${connection.external_account_id}/ads`)
+      u.searchParams.set('fields', 'id,name,created_time,campaign{id,name},creative{object_type,video_id,object_story_spec{video_data,link_data{child_attachments}},asset_feed_spec{videos}}')
+      u.searchParams.set('effective_status', JSON.stringify(['ACTIVE']))
+      u.searchParams.set('limit', '200')
+      u.searchParams.set('access_token', accessToken)
+      return u.toString()
+    })()
+    for (let page = 0; next && page < 20; page++) {
+      const res = await fetch(next)
+      const body = await res.json()
+      if (!res.ok) throw new Error(`Meta /ads: ${JSON.stringify(body?.error ?? body).slice(0, 300)}`)
+      for (const ad of (body.data ?? []) as Array<Record<string, any>>) {
+        out.push({
+          externalAdId: String(ad.id),
+          externalCampaignId: ad.campaign?.id ? String(ad.campaign.id) : null,
+          campaignName: ad.campaign?.name ?? null,
+          adName: ad.name ?? null,
+          format: metaAdFormat(ad.creative),
+          startedAt: typeof ad.created_time === 'string' ? ad.created_time.slice(0, 10) : null,
+        })
+      }
+      next = body.paging?.next ?? null
+    }
+    return out
+  }
+  const search = async (query: string) => {
+    const res = await fetch(`https://googleads.googleapis.com/${GOOGLE_ADS_API_VERSION}/customers/${connection.external_account_id}/googleAds:search`, {
+      method: 'POST',
+      headers: googleAdsHeaders(accessToken, connection.login_customer_id),
+      body: JSON.stringify({ query }),
+    })
+    const body = await res.json()
+    if (!res.ok) throw new Error(`Google Ads ads: ${extractGoogleAdsErrorMessage(body)}`)
+    return (body.results ?? []) as Array<Record<string, any>>
+  }
+  const adRows = await search(`
+    SELECT ad_group_ad.ad.id, ad_group_ad.ad.type, ad_group_ad.ad.name, campaign.id, campaign.name
+    FROM ad_group_ad
+    WHERE ad_group_ad.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'
+  `)
+  for (const r of adRows) {
+    out.push({
+      externalAdId: `ad:${r.adGroupAd?.ad?.id}`,
+      externalCampaignId: r.campaign?.id != null ? String(r.campaign.id) : null,
+      campaignName: r.campaign?.name ?? null,
+      adName: r.adGroupAd?.ad?.name ?? null,
+      format: googleAdFormat(r.adGroupAd?.ad?.type),
+      startedAt: null,
+    })
+  }
+  const assetGroups = await search(`
+    SELECT asset_group.id, asset_group.name, campaign.id, campaign.name
+    FROM asset_group
+    WHERE asset_group.status = 'ENABLED' AND campaign.status = 'ENABLED'
+  `)
+  for (const r of assetGroups) {
+    out.push({
+      externalAdId: `asset_group:${r.assetGroup?.id}`,
+      externalCampaignId: r.campaign?.id != null ? String(r.campaign.id) : null,
+      campaignName: r.campaign?.name ?? null,
+      adName: r.assetGroup?.name ?? null,
+      format: 'performance_max',
+      startedAt: null,
+    })
+  }
+  return out
+}
+
+/** Grava os anúncios ativos em `client_ads` (só clientes Dominação, não
+ * demo). Novos entram com a data real (Meta) ou o dia de hoje (Google — na
+ * 1ª sincronização da conta marcados "no ar desde pelo menos"); os que não
+ * vieram como ativos viram inativos. */
+async function syncClientAds(supabase: SupabaseClient, connection: SyncableConnection, accessToken: string, clientId: string) {
+  const { data: client } = await supabase.from('clients').select('plan, is_demo').eq('id', clientId).maybeSingle()
+  if (!client || client.plan !== 'dominacao' || client.is_demo) return
+
+  const ads = await fetchActiveAds(connection, accessToken)
+  const today = todayIso()
+  const { data: existing, error: existingErr } = await supabase
+    .from('client_ads')
+    .select('external_ad_id, started_at, started_is_first_seen, first_seen_at')
+    .eq('connection_id', connection.id)
+  if (existingErr) throw existingErr
+  const known = new Map(((existing ?? []) as Array<{ external_ad_id: string; started_at: string; started_is_first_seen: boolean; first_seen_at: string }>).map((e) => [e.external_ad_id, e]))
+  const firstSync = known.size === 0
+
+  const rows = ads.map((ad) => {
+    const prev = known.get(ad.externalAdId)
+    return {
+      client_id: clientId,
+      connection_id: connection.id,
+      channel: connection.provider,
+      external_ad_id: ad.externalAdId,
+      external_campaign_id: ad.externalCampaignId,
+      campaign_name: ad.campaignName,
+      ad_name: ad.adName,
+      format: ad.format,
+      active: true,
+      started_at: ad.startedAt ?? prev?.started_at ?? today,
+      started_is_first_seen: ad.startedAt ? false : (prev?.started_is_first_seen ?? firstSync),
+      first_seen_at: prev?.first_seen_at ?? today,
+      last_seen_at: today,
+    }
+  })
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await supabase.from('client_ads').upsert(rows.slice(i, i + 500), { onConflict: 'connection_id,external_ad_id' })
+    if (error) throw error
+  }
+  const activeIds = new Set(rows.map((r) => r.external_ad_id))
+  const gone = [...known.keys()].filter((id) => !activeIds.has(id))
+  for (let i = 0; i < gone.length; i += 200) {
+    const { error } = await supabase
+      .from('client_ads')
+      .update({ active: false })
+      .eq('connection_id', connection.id)
+      .in('external_ad_id', gone.slice(i, i + 200))
+    if (error) throw error
+  }
 }
 
 type FormQuestionRow = {
