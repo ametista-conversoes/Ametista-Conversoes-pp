@@ -20,6 +20,7 @@ import {
   UsersRound,
   Workflow,
   type LucideIcon,
+  Swords,
 } from 'lucide-react'
 
 export interface NavItem {
@@ -57,6 +58,7 @@ export const managerNavItems: NavItem[] = [
   { title: 'Catálogo', href: '/catalog', icon: Layers },
   { title: 'Incidentes e Alertas', href: '/incidents', icon: AlertTriangle },
   { title: 'Públicos-Alvo', href: '/audiences', icon: UsersRound },
+  { title: 'Análise de concorrentes', href: '/competitors', icon: Swords },
   { title: 'Comentários', href: '/client-comments', icon: MessageSquare },
   { title: 'Reuniões', href: '/client-meetings', icon: Calendar },
   { title: 'Arquivos', href: '/client-files', icon: FileText },
