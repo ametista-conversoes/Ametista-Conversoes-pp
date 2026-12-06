@@ -153,3 +153,51 @@ test('Parte 2: "Copiar do mês anterior" e valores automáticos do cliente', asy
     if (competitorIds.length) await admin.from('competitors').delete().in('id', competitorIds)
   }
 })
+
+test('Parte 3: comparação, mudanças do mês e visão rápida na tela', async ({ page }) => {
+  const admin = await getAuthenticatedClient('admin')
+  const { data: client } = await admin.from('clients').select('id').eq('name', DEMO_NAME).single()
+  const clientId = client!.id as string
+  const competitorIds: string[] = []
+  const analysisIds: string[] = []
+  try {
+    const { data: comps } = await admin
+      .from('competitors')
+      .insert([1, 2, 3].map((i) => ({ client_id: clientId, name: `Comparação E2E ${i}` })))
+      .select('id')
+    competitorIds.push(...(comps ?? []).map((c) => c.id))
+    const best = competitorIds[0]
+    const { data: an } = await admin
+      .from('competitor_analyses')
+      .insert([
+        { client_id: clientId, reference_month: '2019-11-01', best_competitor_id: best },
+        { client_id: clientId, reference_month: '2019-12-01', best_competitor_id: best },
+      ])
+      .select('id, reference_month')
+    analysisIds.push(...(an ?? []).map((a) => a.id))
+    const nov = an!.find((a) => a.reference_month === '2019-11-01')!.id
+    const dec = an!.find((a) => a.reference_month === '2019-12-01')!.id
+    const { error } = await admin.from('competitor_analysis_entries').insert([
+      { analysis_id: nov, competitor_id: best, formats: ['imagem'], meta_active_ads: 4, google_advertises: false },
+      { analysis_id: dec, competitor_id: best, formats: ['imagem', 'video'], meta_active_ads: 10, google_advertises: true, google_ads_count: 2, oldest_ad_days: 95, whatsapp_response_minutes: 5 },
+      { analysis_id: dec, competitor_id: null, formats: [], whatsapp_response_minutes: 12, maps_rating: 4.8 },
+    ])
+    expect(error).toBeNull()
+
+    await loginAs(page, 'admin')
+    await page.goto(`/competitors?cliente=${clientId}&mes=${dec}`)
+    const table = page.getByTestId('competitor-comparison')
+    await expect(table).toBeVisible()
+    await expect(table.locator('[data-row="whatsapp_response_minutes"]')).toContainText('Concorrente')
+    await expect(table.locator('[data-row="oldest_ad_days"]')).toContainText('anúncio estável há 95 dias')
+    await expect(table.locator('[data-row="main_offer"]')).not.toContainText('Cliente')
+    const changes = page.getByTestId(`changes-${best}`)
+    await expect(changes).toContainText('+6 anúncios ativos no Meta')
+    await expect(changes).toContainText('começou a anunciar no Google')
+    await expect(changes).toContainText('novo formato: vídeo')
+    await expect(page.getByRole('cell', { name: 'Comparação E2E 2' })).toBeVisible()
+  } finally {
+    if (analysisIds.length) await admin.from('competitor_analyses').delete().in('id', analysisIds)
+    if (competitorIds.length) await admin.from('competitors').delete().in('id', competitorIds)
+  }
+})

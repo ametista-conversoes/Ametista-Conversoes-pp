@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { CompetitorComparison } from '@/components/competitors/CompetitorComparison'
 import { EntryForm } from '@/components/competitors/EntryForm'
 import { PrintsField } from '@/components/competitors/PrintsField'
 import {
@@ -18,7 +19,7 @@ import {
 } from '@/hooks/useCompetitorAnalysis'
 import { formatDate } from '@/lib/format'
 import { monthName } from '@/lib/metrics'
-import { emptyEntry, type EntryValues } from '../../../supabase/functions/_shared/competitor-compare.ts'
+import { emptyEntry, mergeClientValues, type EntryValues } from '../../../supabase/functions/_shared/competitor-compare.ts'
 
 interface MonthAnalysisPanelProps {
   analysis: CompetitorAnalysisRecord
@@ -33,6 +34,7 @@ export function MonthAnalysisPanel({ analysis, competitors, previous }: MonthAna
   const { data: entries, isLoading: entriesLoading } = useAnalysisEntries(analysis.id)
   const { data: auto } = useClientAuto(analysis.client_id, analysis.reference_month)
   const { data: prints } = usePrints(analysis.id)
+  const { data: previousEntries } = useAnalysisEntries(previous?.id ?? null)
   const [confirmCopy, setConfirmCopy] = useState(false)
   // Remonta os formulários só depois de copiar (não a cada salvamento, pra não
   // perder o que está sendo digitado em outra aba).
@@ -130,6 +132,20 @@ export function MonthAnalysisPanel({ analysis, competitors, previous }: MonthAna
           )}
         </CardContent>
       </Card>
+
+      <CompetitorComparison
+        clientValues={mergeClientValues(entryOf(null), clientAuto)}
+        competitors={inMonth}
+        bestCompetitorId={analysis.best_competitor_id}
+        entryOf={(id) => {
+          const e = entries?.find((x) => x.competitor_id === id)
+          return e ? { ...e } : null
+        }}
+        previousEntryOf={(id) => {
+          const e = previousEntries?.find((x) => x.competitor_id === id)
+          return e ? { ...e } : null
+        }}
+      />
 
       {published && analysis.published_at && <p className="text-xs text-muted-foreground">Publicada em {formatDate(analysis.published_at)}.</p>}
 
