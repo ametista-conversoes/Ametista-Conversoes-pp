@@ -24,6 +24,7 @@ const newClientSchema = z.object({
   email: z.string().email('E-mail inválido').optional().or(z.literal('')),
   status: z.enum(['active', 'onboarding', 'paused', 'churned']),
   plan: z.string().optional(),
+  monthlyFee: z.string().optional(),
 })
 
 type NewClientValues = z.infer<typeof newClientSchema>
@@ -34,7 +35,7 @@ export function NewClientDialog() {
 
   const form = useForm<NewClientValues>({
     resolver: zodResolver(newClientSchema),
-    defaultValues: { name: '', company: '', email: '', status: 'onboarding', plan: '' },
+    defaultValues: { name: '', company: '', email: '', status: 'onboarding', plan: '', monthlyFee: '' },
   })
 
   function handleOpenChange(next: boolean) {
@@ -50,6 +51,7 @@ export function NewClientDialog() {
         email: values.email?.trim() ? values.email.trim() : null,
         status: values.status,
         plan: values.plan?.trim() ? values.plan.trim() : null,
+        monthly_fee: values.monthlyFee?.trim() ? Number(values.monthlyFee) : null,
       })
       form.reset()
       setOpen(false)
@@ -164,8 +166,22 @@ export function NewClientDialog() {
               )}
             />
 
+            <FormField
+              control={form.control}
+              name="monthlyFee"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Mensalidade negociada (opcional)</FormLabel>
+                  <FormControl>
+                    <Input type="number" min="0" step="0.01" placeholder="Vazio = preço do plano" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
             <p className="text-xs text-muted-foreground">
-              A mensalidade vem do plano (Validação R$ 1.200, Escala R$ 2.200, Dominação R$ 3.500). A 1ª é paga hoje, na
+              Sem mensalidade negociada, vale o preço do plano (Validação R$ 1.200, Escala R$ 2.200, Dominação R$ 3.500). A 1ª é paga hoje, na
               contratação; as seguintes vencem todo dia 20 do mês seguinte.
             </p>
 

@@ -38,6 +38,8 @@ export interface ManagerClientRecord {
   is_demo: boolean
   /** Data da contratação (1ª mensalidade; as seguintes vencem dia 20). */
   contract_start_date: string | null
+  /** Mensalidade negociada (ex.: condição de lançamento). Vazia = preço do plano. */
+  monthly_fee: number | null
 }
 
 export interface ManagerIncidentRecord {
@@ -81,16 +83,12 @@ export interface ManagerProjectRecord {
   title: string
   client_id: string
   status: string
-  spend: number | null
   objective: string | null
   description: string | null
   icp: string | null
   segmentations: string[]
   systems: string | null
   channel: string | null
-  cpa: number | null
-  roas: number | null
-  ctr: number | null
   revenue: number | null
   health_score: number | null
   start_date: string | null
@@ -162,6 +160,7 @@ export interface UpdateClientDetailsInput {
   internal_notes: string | null
   leads_to_close: number | null
   average_ticket: number | null
+  monthly_fee: number | null
 }
 
 export function useUpdateClientDetails() {
@@ -566,7 +565,7 @@ export function useAllProjects() {
       const { data, error } = await supabase
         .from('projects')
         .select(
-          'id, title, client_id, status, spend, objective, description, icp, segmentations, systems, channel, cpa, roas, ctr, revenue, health_score, start_date, end_date, external_connection_id, external_campaign_id, external_campaign_name, conversion_type, test_type, test_min_spend, platform, keywords',
+          'id, title, client_id, status, objective, description, icp, segmentations, systems, channel, revenue, health_score, start_date, end_date, external_connection_id, external_campaign_id, external_campaign_name, conversion_type, test_type, test_min_spend, platform, keywords',
         )
       if (error) throw error
       return data as ManagerProjectRecord[]
@@ -3829,6 +3828,7 @@ export interface NewClientInput {
   email: string | null
   status: string
   plan: string | null
+  monthly_fee: number | null
 }
 
 export function useCreateClient() {

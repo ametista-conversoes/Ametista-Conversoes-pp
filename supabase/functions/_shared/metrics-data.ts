@@ -27,10 +27,11 @@ export interface ClientProfile {
   plan: string | null
   average_ticket: number | null
   contract_start_date: string | null
+  monthly_fee: number | null
 }
 
 export async function fetchProfiles(db: Db, clientIds: string[]): Promise<Map<string, ClientProfile>> {
-  const { data, error } = await db.from('clients').select('id, plan, average_ticket, contract_start_date').in('id', clientIds)
+  const { data, error } = await db.from('clients').select('id, plan, average_ticket, contract_start_date, monthly_fee').in('id', clientIds)
   if (error) throw error
   return new Map(
     ((data ?? []) as Array<Record<string, unknown>>).map((c) => [
@@ -40,6 +41,7 @@ export async function fetchProfiles(db: Db, clientIds: string[]): Promise<Map<st
         plan: (c.plan as string | null) ?? null,
         average_ticket: c.average_ticket == null ? null : Number(c.average_ticket),
         contract_start_date: (c.contract_start_date as string | null) ?? null,
+        monthly_fee: c.monthly_fee == null ? null : Number(c.monthly_fee),
       },
     ]),
   )
@@ -143,6 +145,7 @@ export async function fetchMonthsForClients(
           averageTicket: profile?.average_ticket ?? null,
           plan: profile?.plan ?? null,
           contractStart: profile?.contract_start_date ?? null,
+          negotiatedFee: profile?.monthly_fee ?? null,
           period: p,
         }),
         labels: labelsForMonth(weeks.filter((w) => w.client_id === id), p.month),

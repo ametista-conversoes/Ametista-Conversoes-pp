@@ -5,9 +5,12 @@
 -- Situação conferida em 05/12/2026 antes de escrever:
 --   performance_snapshots: 0 linhas (dado-base agora é só por campanha)
 --   client_monthly_reports: 0 linhas (relatório mensal é calculado na hora)
---   projects.spend/revenue/roas/cpa/ctr: 1 projeto com valor digitado
---   clients.monthly_fee: 2 clientes com valor digitado (a mensalidade agora
---     vem do plano: Validação 1.200 / Escala 2.200 / Dominação 3.500)
+--   projects.spend/roas/cpa/ctr: 1 projeto com spend = 0, resto vazio
+--
+-- FICAM (decisão do usuário em 06/12/2026):
+--   clients.monthly_fee = mensalidade NEGOCIADA (condição de lançamento);
+--     vazia = preço do plano. Studio Prisma mantém R$ 1.800.
+--   projects.revenue = campo "Receita" digitado no projeto.
 
 create schema if not exists backup_metricas;
 revoke all on schema backup_metricas from public, anon, authenticated;
@@ -15,9 +18,7 @@ revoke all on schema backup_metricas from public, anon, authenticated;
 create table if not exists backup_metricas.performance_snapshots as select * from public.performance_snapshots;
 create table if not exists backup_metricas.client_monthly_reports as select * from public.client_monthly_reports;
 create table if not exists backup_metricas.projects_metricas as
-  select id, client_id, spend, revenue, roas, cpa, ctr from public.projects;
-create table if not exists backup_metricas.clients_monthly_fee as
-  select id, name, plan, monthly_fee from public.clients where monthly_fee is not null;
+  select id, client_id, spend, roas, cpa, ctr from public.projects;
 
 -- remove_demo_data sem as tabelas que saem.
 create or replace function public.remove_demo_data()
@@ -73,8 +74,8 @@ drop table if exists public.performance_snapshots;
 drop table if exists public.client_monthly_reports;
 alter table public.projects
   drop column if exists spend,
-  drop column if exists revenue,
   drop column if exists roas,
   drop column if exists cpa,
   drop column if exists ctr;
-alter table public.clients drop column if exists monthly_fee;
+comment on column public.clients.monthly_fee is
+  'Mensalidade negociada (ex.: condição de lançamento). Vazia = preço do plano.';

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   agencyFeeFor,
+  monthlyFeeFor,
   computeMetrics,
   dailySeries,
   goalAttainment,
@@ -302,6 +303,15 @@ describe('casos de borda', () => {
     expect(agencyFeeFor('escala', '2026-12-04', dec)).toBe(2200)
     expect(agencyFeeFor('escala', '2027-01-10', dec)).toBeNull()
     expect(agencyFeeFor(null, '2026-01-01', dec)).toBeNull()
+  })
+
+  it('mensalidade negociada (condição de lançamento) vale no lugar do plano', () => {
+    const dec = monthPeriod('2026-12-01', '2026-12-04')
+    expect(agencyFeeFor('dominacao', '2026-08-04', dec, 1800)).toBe(1800)
+    expect(agencyFeeFor('dominacao', '2026-08-04', dec, null)).toBe(3500)
+    expect(agencyFeeFor('dominacao', '2027-01-10', dec, 1800)).toBeNull()
+    expect(monthlyFeeFor('escala', 0)).toBe(2200)
+    expect(monthlyFeeFor(null, 900)).toBe(900)
   })
 
   it('vencimentos: na contratação e depois todo dia 20', () => {

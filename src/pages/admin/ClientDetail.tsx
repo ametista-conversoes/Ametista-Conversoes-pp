@@ -81,7 +81,7 @@ import {
   useUpdateProject,
 } from '@/hooks/useManagerPortalData'
 import { CASSIE_MODES, type CassieMode } from '@/lib/cassie-modes'
-import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
+import { formatDate, formatDateTime } from '@/lib/format'
 import { isPlanKey, nextFeeDueDate, PLAN_MONTHLY_FEE } from '@/lib/metrics'
 import { formatGoalValue, goalProgressPercent, isLowerBetterMetric } from '@/lib/goal-progress'
 import { getClientRiskDetails } from '@/lib/client-risk'
@@ -155,6 +155,7 @@ export default function ClientDetail() {
   const [notes, setNotes] = useState<string | null>(null)
   const [leadsToClose, setLeadsToClose] = useState<string | null>(null)
   const [averageTicket, setAverageTicket] = useState<string | null>(null)
+  const [monthlyFee, setMonthlyFee] = useState<string | null>(null)
   const [savingDetails, setSavingDetails] = useState(false)
   const [savingNotes, setSavingNotes] = useState(false)
 
@@ -183,6 +184,7 @@ export default function ClientDetail() {
   const notesValue = notes ?? client.internal_notes ?? ''
   const leadsToCloseValue = leadsToClose ?? (client.leads_to_close != null ? String(client.leads_to_close) : '')
   const averageTicketValue = averageTicket ?? (client.average_ticket != null ? String(client.average_ticket) : '')
+  const monthlyFeeValue = monthlyFee ?? (client.monthly_fee != null ? String(client.monthly_fee) : '')
 
   async function handleLogoChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -202,6 +204,7 @@ export default function ClientDetail() {
         internal_notes: client.internal_notes,
         leads_to_close: client.leads_to_close,
         average_ticket: client.average_ticket,
+        monthly_fee: client.monthly_fee,
       })
       toast.success('Logo atualizada.')
     } catch {
@@ -227,6 +230,7 @@ export default function ClientDetail() {
         internal_notes: notesValue.trim() ? notesValue.trim() : null,
         leads_to_close: leadsToCloseValue.trim() ? Number(leadsToCloseValue) : null,
         average_ticket: averageTicketValue.trim() ? Number(averageTicketValue) : null,
+        monthly_fee: monthlyFeeValue.trim() ? Number(monthlyFeeValue) : null,
       })
       toast.success('Dados do cliente atualizados.')
     } catch {
@@ -404,10 +408,16 @@ export default function ClientDetail() {
                 </Select>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="shrink-0 text-muted-foreground">Mensalidade (do plano)</span>
-                <span className="font-medium text-foreground">
-                  {formatCurrency(isPlanKey(client.plan) ? PLAN_MONTHLY_FEE[client.plan] : null)}
-                </span>
+                <span className="shrink-0 text-muted-foreground">Mensalidade negociada</span>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder={isPlanKey(client.plan) ? `Plano: ${PLAN_MONTHLY_FEE[client.plan]}` : 'Vazio = plano'}
+                  value={monthlyFeeValue}
+                  onChange={(e) => setMonthlyFee(e.target.value)}
+                  className="h-8 w-32"
+                />
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="shrink-0 text-muted-foreground">Contratação</span>

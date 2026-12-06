@@ -179,6 +179,8 @@ export interface MetricInputs {
   plan: string | null
   /** Data de contratação (AAAA-MM-DD); define a partir de que mês há mensalidade. */
   contractStart: string | null
+  /** Mensalidade negociada (condição de lançamento etc.); vazia = preço do plano. */
+  negotiatedFee?: number | null
   period: Period
 }
 
@@ -242,12 +244,19 @@ export function revenueFrom(ads: AdTotals, sales: number | null, averageTicket: 
   return { revenue: null, estimated: false }
 }
 
-/** Mensalidade devida no mês do período (definição 11): preço cheio do plano
- * em todo mês a partir do mês da contratação; null sem plano. */
-export function agencyFeeFor(plan: string | null, contractStart: string | null, period: Period): number | null {
-  if (!isPlanKey(plan)) return null
+/** Mensalidade do cliente: a negociada, quando houver (condição de
+ * lançamento, preço combinado); senão o preço do plano; null sem nenhum. */
+export function monthlyFeeFor(plan: string | null, negotiatedFee?: number | null): number | null {
+  if (negotiatedFee != null && negotiatedFee > 0) return negotiatedFee
+  return isPlanKey(plan) ? PLAN_MONTHLY_FEE[plan] : null
+}
+
+/** Mensalidade devida no mês do período (definição 11): a do cliente
+ * (negociada ou do plano) em todo mês a partir do mês da contratação, sem
+ * proporcional. */
+export function agencyFeeFor(plan: string | null, contractStart: string | null, period: Period, negotiatedFee?: number | null): number | null {
   if (contractStart && monthStart(contractStart) > period.month) return null
-  return PLAN_MONTHLY_FEE[plan]
+  return monthlyFeeFor(plan, negotiatedFee)
 }
 
 /** Próximo pagamento de mensalidade a partir de `today`: a 1ª no dia da
@@ -263,7 +272,7 @@ export function computeMetrics(i: MetricInputs): Metrics {
   const { ads } = i
   const { sales, source } = salesFrom(i.reportedSales, i.saleLeads)
   const { revenue, estimated } = revenueFrom(ads, sales, i.averageTicket)
-  const agencyFee = agencyFeeFor(i.plan, i.contractStart, i.period)
+  const agencyFee = agencyFeeFor(i.plan, i.contractStart, i.period, i.negotiatedFee)
   const totalCost = agencyFee == null ? null : ads.spend + agencyFee
   return {
     period: i.period,

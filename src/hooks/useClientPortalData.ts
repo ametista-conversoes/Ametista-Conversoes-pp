@@ -26,23 +26,21 @@ export interface ClientRecord {
   is_demo: boolean
   /** Data da contratação (1ª mensalidade; as seguintes vencem dia 20). */
   contract_start_date: string | null
+  /** Mensalidade negociada (ex.: condição de lançamento). Vazia = preço do plano. */
+  monthly_fee: number | null
 }
 
 // Colunas explícitas (sem "*"): "internal_notes" é uma observação
 // interna da agência e nunca deve trafegar pra sessão do próprio
 // cliente, mesmo que nada exiba isso na tela dele hoje.
 const CLIENT_SAFE_COLUMNS =
-  'id, name, company, email, status, plan, health_score, health_performance, health_financial, health_delivery, health_relationship, phone, logo_url, renewal_date, leads_to_close, average_ticket, is_demo, contract_start_date'
+  'id, name, company, email, status, plan, health_score, health_performance, health_financial, health_delivery, health_relationship, phone, logo_url, renewal_date, leads_to_close, average_ticket, is_demo, contract_start_date, monthly_fee'
 
 export interface ProjectRecord {
   id: string
   title: string
   status: string
   health_score: number | null
-  cpa: number | null
-  roas: number | null
-  ctr: number | null
-  spend: number | null
   revenue: number | null
   channel: string | null
   start_date: string | null

@@ -28,6 +28,7 @@ export interface ClientMetricsProfile {
   plan: string | null
   average_ticket: number | null
   contract_start_date: string | null
+  monthly_fee: number | null
 }
 
 interface LeadTotals {
@@ -100,11 +101,11 @@ async function fetchDaily(clientId: string, p: Period): Promise<DailyAdRow[]> {
 async function fetchProfile(clientId: string): Promise<ClientMetricsProfile> {
   const { data, error } = await supabase
     .from('clients')
-    .select('plan, average_ticket, contract_start_date')
+    .select('plan, average_ticket, contract_start_date, monthly_fee')
     .eq('id', clientId)
     .single()
   if (error) throw error
-  return { plan: data.plan, average_ticket: data.average_ticket == null ? null : Number(data.average_ticket), contract_start_date: data.contract_start_date }
+  return { plan: data.plan, average_ticket: data.average_ticket == null ? null : Number(data.average_ticket), contract_start_date: data.contract_start_date, monthly_fee: data.monthly_fee == null ? null : Number(data.monthly_fee) }
 }
 
 /** Métricas de um mês de um cliente (com o mês anterior, pra comparar). */
@@ -143,6 +144,7 @@ export async function fetchClientMonthMetrics(clientId: string, anyDayOfMonth: s
         averageTicket: profile.average_ticket,
         plan: profile.plan,
         contractStart: profile.contract_start_date,
+        negotiatedFee: profile.monthly_fee,
         period: p,
       }),
       campaigns: camps,

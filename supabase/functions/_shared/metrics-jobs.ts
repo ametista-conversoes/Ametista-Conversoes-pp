@@ -5,7 +5,7 @@
 // Nada aqui inventa fórmula: só grava em cache o que o módulo calculou, para
 // quem lê no banco (Health Score, avisos de meta atrasada, histórico do
 // Dashboard Executivo).
-import { AUTO_GOAL_TYPES, goalCurrentValue, isPlanKey, PLAN_MONTHLY_FEE, todayIso, type Metrics } from './metrics.ts'
+import { AUTO_GOAL_TYPES, goalCurrentValue, monthlyFeeFor, todayIso, type Metrics } from './metrics.ts'
 import { fetchMonthsForClients } from './metrics-data.ts'
 
 // deno-lint-ignore no-explicit-any
@@ -62,14 +62,14 @@ export async function refreshClientCaches(db: Db, clientIds?: string[], today: s
 }
 
 /** MRR e budget gerenciado do dia (histórico do Dashboard Executivo) — mesmas
- * contas da tela: mensalidade do plano e investimento do mês atual dos
+ * contas da tela: mensalidade (negociada ou do plano) e investimento do mês atual dos
  * clientes ativos que não são demonstração. */
 export async function captureExecutiveMoney(db: Db, today: string = todayIso()) {
-  const { data, error } = await db.from('clients').select('id, plan').eq('status', 'active').eq('is_demo', false)
+  const { data, error } = await db.from('clients').select('id, plan, monthly_fee').eq('status', 'active').eq('is_demo', false)
   if (error) throw error
-  const clients = (data ?? []) as Array<{ id: string; plan: string | null }>
+  const clients = (data ?? []) as Array<{ id: string; plan: string | null; monthly_fee: number | string | null }>
   const months = await fetchMonthsForClients(db, clients.map((c) => c.id), 1, today)
-  const mrr = clients.reduce((s, c) => s + (isPlanKey(c.plan) ? PLAN_MONTHLY_FEE[c.plan] : 0), 0)
+  const mrr = clients.reduce((s, c) => s + (monthlyFeeFor(c.plan, c.monthly_fee == null ? null : Number(c.monthly_fee)) ?? 0), 0)
   const managedBudget = clients.reduce((s, c) => s + (months.get(c.id)?.[0]?.metrics.spend ?? 0), 0)
   const { error: upErr } = await db
     .from('executive_kpi_snapshots')
