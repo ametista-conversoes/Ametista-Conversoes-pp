@@ -360,7 +360,7 @@ async function seedClinicaSorriso(supabase: SupabaseClient, clientId: string, to
   // da tabela do prompt, não com todo mundo que converteu.
   const { error: clientUpdateErr } = await supabase
     .from('clients')
-    .update({ leads_to_close: 9, average_ticket: 2000 })
+    .update({ leads_to_close: 9, average_ticket: 2000, contract_start_date: addDaysIso(todayISO, -89) })
     .eq('id', clientId)
   if (clientUpdateErr) throw clientUpdateErr
 
@@ -949,6 +949,9 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
       chosen_platform: null,
       leads_to_close: 1,
       average_ticket: 210,
+      // Contratação no 1º dia do histórico — senão a mensalidade dos meses
+      // anteriores fica "—" (a contratação seria o dia da recriação).
+      contract_start_date: addDaysIso(todayISO, -89),
     })
     .eq('id', clientId)
 
@@ -1366,7 +1369,7 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
 const AUDITORIA_NAME = 'Auditoria (demo)'
 
 async function ensureAuditoriaShell(supabase: SupabaseClient): Promise<string> {
-  const fields = { is_demo: true, status: 'active', plan: 'dominacao', chosen_platform: 'meta', average_ticket: 300, leads_to_close: 5 }
+  const fields = { is_demo: true, status: 'active', plan: 'dominacao', chosen_platform: 'meta', average_ticket: 300, leads_to_close: 5, contract_start_date: addDaysIso(todayIso(), -89) }
   const { data: existing, error: findError } = await supabase.from('clients').select('id').eq('name', AUDITORIA_NAME).maybeSingle()
   if (findError) throw findError
   if (existing) {

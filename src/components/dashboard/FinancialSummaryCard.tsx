@@ -32,7 +32,15 @@ export function FinancialSummaryCard({ metrics: m, nextFeeDue }: FinancialSummar
         {rows.map((row) => (
           <div key={row.key} className="flex items-center justify-between text-sm" data-metric={`financial-${row.key}`}>
             <span className="text-muted-foreground">{row.label}</span>
-            <span className="font-medium text-foreground">{formatCurrency(row.value)}</span>
+            <span className="font-medium text-foreground">
+              {row.key === 'agencyFee' && m.agencyFeePending && m.agencyFeeDue ? (
+                <span className="text-muted-foreground">
+                  {formatCurrency(row.value)} · vence {formatDate(m.agencyFeeDue)}
+                </span>
+              ) : (
+                formatCurrency(row.value)
+              )}
+            </span>
           </div>
         ))}
         <div className="flex items-center justify-between border-t border-[#1A2540] pt-3 text-sm" data-metric="financial-estimatedResult">
@@ -48,7 +56,7 @@ export function FinancialSummaryCard({ metrics: m, nextFeeDue }: FinancialSummar
         </div>
         {nextFeeDue && <p className="text-xs text-muted-foreground">Próxima mensalidade: {formatDate(nextFeeDue)}</p>}
         <p className="pt-2 text-xs text-muted-foreground/70">
-          Resultado estimado = receita − (investimento + mensalidade). É uma estimativa: não considera impostos nem outros
+          Resultado estimado = receita − (investimento + mensalidade){m.agencyFeePending ? '; a mensalidade do mês só entra a partir do vencimento' : ''}. É uma estimativa: não considera impostos nem outros
           custos do negócio{m.revenueEstimated ? ', e a receita é estimada por vendas × ticket médio' : ''}.
         </p>
       </CardContent>

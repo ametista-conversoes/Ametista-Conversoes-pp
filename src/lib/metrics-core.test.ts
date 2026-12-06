@@ -314,6 +314,26 @@ describe('casos de borda', () => {
     expect(monthlyFeeFor(null, 900)).toBe(900)
   })
 
+  it('mês em andamento: mensalidade só entra no gasto a partir do vencimento (dia 20)', () => {
+    const base = { ads: sumCampaigns([{ channel: 'meta_ads', campaignId: 'c', spend: 500, impressions: 1000, clicks: 20, conversions: 5, conversionValue: 0 }]), leads: 20, saleLeads: 1, reportedSales: null, averageTicket: 2000, plan: 'dominacao', contractStart: '2026-08-04' }
+    const day6 = computeMetrics({ ...base, period: monthPeriod('2026-12-01', '2026-12-06') })
+    expect(day6.agencyFee).toBe(3500)
+    expect(day6.agencyFeePending).toBe(true)
+    expect(day6.agencyFeeDue).toBe('2026-12-20')
+    expect(day6.totalCost).toBe(500)
+    expect(day6.estimatedResult).toBe(1500)
+    const day20 = computeMetrics({ ...base, period: monthPeriod('2026-12-01', '2026-12-20') })
+    expect(day20.agencyFeePending).toBe(false)
+    expect(day20.totalCost).toBe(4000)
+    const closed = computeMetrics({ ...base, period: monthPeriod('2026-11-01', '2026-12-06') })
+    expect(closed.agencyFeePending).toBe(false)
+    expect(closed.totalCost).toBe(4000)
+    // Mês da contratação: vence no próprio dia da contratação.
+    const firstMonth = computeMetrics({ ...base, contractStart: '2026-12-03', period: monthPeriod('2026-12-01', '2026-12-06') })
+    expect(firstMonth.agencyFeeDue).toBe('2026-12-03')
+    expect(firstMonth.agencyFeePending).toBe(false)
+  })
+
   it('vencimentos: na contratação e depois todo dia 20', () => {
     expect(nextFeeDueDate('2026-12-04', '2026-12-04')).toBe('2026-12-04')
     expect(nextFeeDueDate('2026-12-04', '2026-12-05')).toBe('2027-01-20')

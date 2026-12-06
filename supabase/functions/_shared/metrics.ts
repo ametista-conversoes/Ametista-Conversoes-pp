@@ -209,7 +209,14 @@ export interface Metrics {
   revenue: number | null
   revenueEstimated: boolean
   roas: number | null
+  /** Mensalidade do mês (cheia, sem proporcional). */
   agencyFee: number | null
+  /** Dia em que a mensalidade deste mês vence (contratação, no 1º mês; senão dia 20). */
+  agencyFeeDue: string | null
+  /** Mês em andamento e a mensalidade ainda não venceu: fica fora do gasto
+   * total e do resultado até o vencimento (decisão do usuário, 06/12). */
+  agencyFeePending: boolean
+  /** Investimento + mensalidade já vencida no período. */
   totalCost: number | null
   estimatedResult: number | null
 }
@@ -259,6 +266,13 @@ export function agencyFeeFor(plan: string | null, contractStart: string | null, 
   return monthlyFeeFor(plan, negotiatedFee)
 }
 
+/** Vencimento da mensalidade de um mês: no mês da contratação, o próprio
+ * dia da contratação; nos seguintes, o dia 20. */
+export function feeDueDateInMonth(month: string, contractStart: string | null): string {
+  if (contractStart && monthStart(contractStart) === monthStart(month)) return contractStart
+  return `${monthStart(month).slice(0, 8)}${FEE_DUE_DAY}`
+}
+
 /** Próximo pagamento de mensalidade a partir de `today`: a 1ª no dia da
  * contratação, as seguintes no dia 20 de cada mês seguinte. */
 export function nextFeeDueDate(contractStart: string, today: string = todayIso()): string {
@@ -273,7 +287,9 @@ export function computeMetrics(i: MetricInputs): Metrics {
   const { sales, source } = salesFrom(i.reportedSales, i.saleLeads)
   const { revenue, estimated } = revenueFrom(ads, sales, i.averageTicket)
   const agencyFee = agencyFeeFor(i.plan, i.contractStart, i.period, i.negotiatedFee)
-  const totalCost = agencyFee == null ? null : ads.spend + agencyFee
+  const agencyFeeDue = agencyFee == null ? null : feeDueDateInMonth(i.period.month, i.contractStart)
+  const agencyFeePending = agencyFeeDue != null && i.period.partial && agencyFeeDue > i.period.end
+  const totalCost = agencyFee == null ? null : ads.spend + (agencyFeePending ? 0 : agencyFee)
   return {
     period: i.period,
     spend: ads.spend,
@@ -295,6 +311,8 @@ export function computeMetrics(i: MetricInputs): Metrics {
     revenueEstimated: estimated,
     roas: ratio(revenue, ads.spend),
     agencyFee,
+    agencyFeeDue,
+    agencyFeePending,
     totalCost,
     estimatedResult: revenue != null && totalCost != null ? revenue - totalCost : null,
   }

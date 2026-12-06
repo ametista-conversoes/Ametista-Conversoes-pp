@@ -169,13 +169,17 @@ export function buildAnalystBlock(months: MonthKpis[], goals: GoalRow[], today: 
   if (current.salesSource === 'leads') lines.push('Vendas do mês atual: o cliente não informou "Vendas do mês"; o número é a contagem de leads marcados como Venda.')
   if (current.sales == null) lines.push('Vendas do mês atual ainda não informadas pelo cliente (e nenhum lead marcado como Venda): CPA, receita e ROAS ficam "—".')
   if (current.revenueEstimated) lines.push('Receita = ESTIMADA (vendas × ticket médio da ficha). Diga "receita estimada" ao citar.')
-  if (current.agencyFee != null) lines.push(`Mensalidade da agência no mês: ${brl(current.agencyFee)}. Gasto total (investimento + mensalidade): ${brl(current.totalCost)}. Resultado estimado (receita − gasto total): ${brl(current.estimatedResult)}.`)
+  if (current.agencyFee != null && current.agencyFeePending) {
+    lines.push(`Mensalidade da agência do mês: ${brl(current.agencyFee)}, vence em ${current.agencyFeeDue} e ainda NÃO entra no gasto do mês. Gasto total até agora (só investimento): ${brl(current.totalCost)}. Resultado estimado até agora (receita − gasto total): ${brl(current.estimatedResult)}. Ao citar, diga que a mensalidade entra a partir do vencimento.`)
+  } else if (current.agencyFee != null) {
+    lines.push(`Mensalidade da agência no mês: ${brl(current.agencyFee)}. Gasto total (investimento + mensalidade): ${brl(current.totalCost)}. Resultado estimado (receita − gasto total): ${brl(current.estimatedResult)}.`)
+  }
 
   if (months.length > 1) {
-    lines.push('\nMeses anteriores (fechados): mês | investimento | impressões | cliques | CTR | CPC | conversões | CPA | leads | custo por lead | vendas | receita | ROAS')
+    lines.push('\nMeses anteriores (fechados): mês | investimento | impressões | cliques | CTR | CPC | conversões | CPA | leads | custo por lead | vendas | receita | ROAS | mensalidade | resultado estimado')
     for (const k of months.slice(1)) {
       lines.push(
-        [monthLabel(k.month), brl(k.spend), num(k.impressions), num(k.clicks), pct(k.ctr), brl(k.cpc), num(k.conversions), brl(k.cpa), num(k.leads), brl(k.costPerLead), num(k.sales), brl(k.revenue), mult(k.roas)].join(' | '),
+        [monthLabel(k.month), brl(k.spend), num(k.impressions), num(k.clicks), pct(k.ctr), brl(k.cpc), num(k.conversions), brl(k.cpa), num(k.leads), brl(k.costPerLead), num(k.sales), brl(k.revenue), mult(k.roas), brl(k.agencyFee), brl(k.estimatedResult)].join(' | '),
       )
     }
   }

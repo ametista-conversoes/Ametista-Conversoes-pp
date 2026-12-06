@@ -14,6 +14,8 @@ function renderInline(nodes: Inline[]): React.ReactNode {
         )
       case 'italic':
         return <em key={i}>{renderInline(node.children)}</em>
+      case 'break':
+        return <br key={i} />
       case 'code':
         return (
           <code key={i} className="rounded bg-background/60 px-1 py-0.5 text-xs">
@@ -53,7 +55,7 @@ export function MarkdownText({ content }: { content: string }) {
           case 'list': {
             const List = block.ordered ? 'ol' : 'ul'
             return (
-              <List key={i} className={`space-y-1 pl-5 ${block.ordered ? 'list-decimal' : 'list-disc'} marker:text-purple-400`}>
+              <List key={i} start={block.ordered && block.start !== 1 ? block.start : undefined} className={`space-y-1 pl-5 ${block.ordered ? 'list-decimal' : 'list-disc'} marker:text-purple-400`}>
                 {block.items.map((item, j) => (
                   <li key={j}>{renderInline(item)}</li>
                 ))}

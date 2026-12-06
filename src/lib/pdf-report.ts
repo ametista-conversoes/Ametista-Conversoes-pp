@@ -103,7 +103,7 @@ export interface MetricRow {
 export function pdfMetricRows(m: Metrics, prev: Metrics | null | undefined, healthScore: number | null, showLeadMetrics: boolean): MetricRow[] {
   const rows: MetricRow[] = [
     { label: 'Investimento em mídia', value: formatCurrency(m.spend), current: m.spend, previous: prev?.spend },
-    { label: 'Mensalidade da agência', value: formatCurrency(m.agencyFee) },
+    { label: 'Mensalidade da agência', value: m.agencyFeePending && m.agencyFeeDue ? `${formatCurrency(m.agencyFee)} (vence ${formatDate(m.agencyFeeDue)})` : formatCurrency(m.agencyFee) },
     { label: 'Gasto total', value: formatCurrency(m.totalCost) },
     { label: m.revenueEstimated ? 'Receita estimada' : 'Receita', value: formatCurrency(m.revenue), current: m.revenue, previous: prev?.revenue },
     { label: 'Resultado estimado', value: formatCurrency(m.estimatedResult) },

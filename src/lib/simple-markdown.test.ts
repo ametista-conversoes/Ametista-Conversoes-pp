@@ -37,6 +37,35 @@ describe('parseMarkdown', () => {
     if (blocks[3].type === 'list') expect(blocks[3].items).toHaveLength(2)
   })
 
+  it('lista numerada com linha em branco entre itens e continuação com negrito (riscos da Auditora)', () => {
+    const md = [
+      '1. **Gravidade: média — Tarefas atrasadas**',
+      '   **Evidência:** 1 tarefa atrasada.',
+      '   **Ação recomendada:** cobrar novo prazo.',
+      '',
+      '2. **Gravidade: média — Teste A/B sem decisão**',
+      '   **Evidência:** 66 dias.',
+      '',
+      'Fim.',
+    ].join('\n')
+    const blocks = parseMarkdown(md)
+    expect(blocks.map((b) => b.type)).toEqual(['list', 'paragraph'])
+    const list = blocks[0]
+    if (list.type !== 'list') throw new Error('esperava lista')
+    expect(list.items).toHaveLength(2)
+    expect(list.start).toBe(1)
+    const item = list.items[0]
+    expect(item.filter((n) => n.type === 'bold')).toHaveLength(3)
+    expect(item.filter((n) => n.type === 'break')).toHaveLength(2)
+    expect(JSON.stringify(item)).not.toContain('**')
+  })
+
+  it('lista numerada que começa em 3 mantém o número', () => {
+    const list = parseMarkdown('3. terceiro\n4. quarto')[0]
+    if (list.type !== 'list') throw new Error('esperava lista')
+    expect(list.start).toBe(3)
+  })
+
   it('linha com | mas sem separador continua parágrafo', () => {
     expect(parseMarkdown('A | B')[0].type).toBe('paragraph')
   })

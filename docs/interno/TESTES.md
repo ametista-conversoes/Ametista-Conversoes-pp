@@ -72,6 +72,7 @@
 - [ ] **Clínica Sorriso (demo)**: mudar o plano para Dominação na ficha e conferir que a mensalidade vira R$ 3.500 no Resumo financeiro, com a data da próxima mensalidade (dia 20).
 - [ ] **Mesmo número em todo lugar**: Dashboard do Cliente, Portal do Gestor (Métricas de Performance), Relatórios › Histórico Mensal, PDF baixado e uma pergunta ao Analista da Cassie — investimento, leads, custo por lead, vendas, CPA, receita e ROAS iguais, e o período escrito no topo.
 - [ ] **Vendas do mês**: informar um número diferente e ver CPA, receita estimada e ROAS mudarem na hora; registrar uma etiqueta "Venda" e confirmar que as Vendas do mês NÃO mudam.
+- [ ] **Recriar a demonstração** e, antes do dia 20, ver no Resumo financeiro da Clínica Sorriso "Mensalidade … · vence 20/mm" e o resultado sem a mensalidade; pedir à Auditora o relatório de lucro e conferir os riscos numerados 1, 2, 3 com "Evidência:" e "Ação recomendada:" em negrito.
 - [ ] **Mensalidade negociada**: na ficha do Studio Prisma, conferir "Mensalidade negociada" = 1.800 e o MRR do Dashboard Executivo contando R$ 1.800 (não 3.500). Apagar o valor de um cliente de teste e ver voltar ao preço do plano.
 - [ ] **Novo cliente**: cadastrar um cliente de teste e ver a data de contratação de hoje e a próxima mensalidade no dia 20 do mês seguinte (apagar depois).
 - [ ] **Meta Ads real**: depois do próximo sync de um cliente com Meta, conferir se "Conversões (plataformas)" bate com os resultados do Gerenciador (só leads/compras/conversas, sem engajamento).

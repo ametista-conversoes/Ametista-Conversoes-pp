@@ -8,11 +8,12 @@ export type Inline =
   | { type: 'bold'; children: Inline[] }
   | { type: 'italic'; children: Inline[] }
   | { type: 'code'; text: string }
+  | { type: 'break' }
 
 export type Block =
   | { type: 'heading'; level: 1 | 2 | 3; content: Inline[] }
   | { type: 'paragraph'; lines: Inline[][] }
-  | { type: 'list'; ordered: boolean; items: Inline[][] }
+  | { type: 'list'; ordered: boolean; start: number; items: Inline[][] }
   | { type: 'table'; header: Inline[][]; rows: Inline[][][] }
 
 const INLINE_RE = /(\*\*([^*]+?)\*\*|__([^_]+?)__|`([^`]+)`|\*([^*\s][^*]*?)\*|(?<![\w])_([^_\s][^_]*?)_(?![\w]))/
@@ -37,7 +38,7 @@ export function parseInline(text: string): Inline[] {
 
 const HEADING_RE = /^(#{1,6})\s+(.*)$/
 const BULLET_RE = /^\s*[-*•]\s+(.*)$/
-const ORDERED_RE = /^\s*\d+[.)]\s+(.*)$/
+const ORDERED_RE = /^\s*(\d+)[.)]\s+(.*)$/
 const TABLE_SEP_RE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/
 
 const isTableRow = (line: string) => line.trim().startsWith('|') && line.trim().length > 1
@@ -79,19 +80,29 @@ export function parseMarkdown(source: string): Block[] {
     if (bullet || ordered) {
       const isOrdered = !bullet
       const re = isOrdered ? ORDERED_RE : BULLET_RE
+      const itemText = (m: RegExpExecArray) => (isOrdered ? m[2] : m[1])
+      const start = isOrdered && ordered ? Number(ordered[1]) : 1
       const items: Inline[][] = []
       while (i < lines.length) {
         const m = re.exec(lines[i])
         if (m) {
-          items.push(parseInline(m[1]))
+          items.push(parseInline(itemText(m)))
           i++
         } else if (items.length > 0 && /^\s{2,}\S/.test(lines[i])) {
-          // Continuação recuada do item anterior.
-          items[items.length - 1].push({ type: 'text', text: ` ${lines[i].trim()}` })
+          // Continuação recuada do item anterior (ex.: "Evidência:" e "Ação
+          // recomendada:" em linhas próprias) — com negrito etc. e quebra.
+          items[items.length - 1].push({ type: 'break' }, ...parseInline(lines[i].trim()))
           i++
+        } else if (lines[i].trim() === '') {
+          // Linha em branco entre itens não quebra a lista (senão cada item
+          // vira uma lista nova e todos aparecem como "1.").
+          let j = i
+          while (j < lines.length && lines[j].trim() === '') j++
+          if (j < lines.length && (re.test(lines[j]) || /^\s{2,}\S/.test(lines[j]))) i = j
+          else break
         } else break
       }
-      blocks.push({ type: 'list', ordered: isOrdered, items })
+      blocks.push({ type: 'list', ordered: isOrdered, start, items })
       continue
     }
     const para: Inline[][] = []
