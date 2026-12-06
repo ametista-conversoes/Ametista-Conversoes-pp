@@ -185,7 +185,7 @@ export function useCreateAnalysis() {
 async function copyEntries(fromAnalysisId: string, toAnalysisId: string) {
   const prev = await fetchEntries(fromAnalysisId)
   if (prev.length === 0) return
-  const rows = prev.map((e) => ({ analysis_id: toAnalysisId, competitor_id: e.competitor_id, notes: e.notes, ...copyEntryForNewMonth(e) }))
+  const rows = prev.map((e) => ({ ...copyEntryForNewMonth(pickEntryValues(e)), analysis_id: toAnalysisId, competitor_id: e.competitor_id, notes: e.notes }))
   const { error } = await supabase.from('competitor_analysis_entries').insert(rows)
   if (error) throw error
 }
@@ -200,8 +200,8 @@ export function useCopyFromPrevious() {
       if (error) throw error
       await copyEntries(previousId, analysisId)
     },
-    onSuccess: (_d, v) => {
-      qc.invalidateQueries({ queryKey: ['competitor-entries', v.analysisId] })
+    onSuccess: async (_d, v) => {
+      await qc.invalidateQueries({ queryKey: ['competitor-entries', v.analysisId] })
       toast.success('Dados copiados do mês anterior.')
     },
     onError: () => toast.error('Não foi possível copiar do mês anterior.'),

@@ -81,3 +81,75 @@ test('máximo de 5 concorrentes ativos por cliente', async () => {
     if (ids.length) await admin.from('competitors').delete().in('id', ids)
   }
 })
+
+test('Parte 2: "Copiar do mês anterior" e valores automáticos do cliente', async ({ page }) => {
+  const admin = await getAuthenticatedClient('admin')
+  const { data: client } = await admin.from('clients').select('id').eq('name', DEMO_NAME).single()
+  const clientId = client!.id as string
+  const { data: conn } = await admin
+    .from('digital_asset_connections')
+    .select('id, digital_assets!inner(client_id)')
+    .eq('digital_assets.client_id', clientId)
+    .eq('provider', 'meta_ads')
+    .limit(1)
+    .single()
+  const competitorIds: string[] = []
+  const analysisIds: string[] = []
+  try {
+    const { data: comps } = await admin
+      .from('competitors')
+      .insert([1, 2, 3].map((i) => ({ client_id: clientId, name: `Concorrente E2E ${i}` })))
+      .select('id')
+    competitorIds.push(...(comps ?? []).map((c) => c.id))
+    const { data: prev } = await admin
+      .from('competitor_analyses')
+      .insert({ client_id: clientId, reference_month: '2019-11-01', best_competitor_id: competitorIds[0] })
+      .select('id')
+      .single()
+    analysisIds.push(prev!.id)
+    const { error: seedErr } = await admin.from('competitor_analysis_entries').insert([
+      { analysis_id: prev!.id, competitor_id: competitorIds[0], meta_active_ads: 9, formats: ['video'], maps_rating: 4.6, main_offer: 'Oferta E2E' },
+      { analysis_id: prev!.id, competitor_id: null, formats: [], maps_rating: 4.9, instagram_followers: 1500 },
+    ])
+    expect(seedErr).toBeNull()
+    // Anúncios do cliente (como a sincronização gravaria): 2 ativos no Meta + 1 inativo.
+    await admin.from('client_ads').insert([
+      { client_id: clientId, connection_id: conn!.id, channel: 'meta_ads', external_ad_id: 'e2e-1', format: 'video', active: true, started_at: '2019-12-02' },
+      { client_id: clientId, connection_id: conn!.id, channel: 'meta_ads', external_ad_id: 'e2e-2', format: 'imagem', active: true, started_at: '2019-10-01' },
+      { client_id: clientId, connection_id: conn!.id, channel: 'meta_ads', external_ad_id: 'e2e-3', format: 'carrossel', active: false, started_at: '2019-09-01' },
+    ])
+
+    await loginAs(page, 'admin')
+    await page.goto(`/competitors?cliente=${clientId}`)
+    await expect(page.getByRole('button', { name: /novembro de 2019/ })).toBeVisible()
+    await page.getByLabel('Mês de referência').fill('2019-12')
+    await expect(page.getByRole('checkbox', { name: 'Copiar do mês anterior' })).toBeChecked()
+    await page.getByRole('button', { name: 'Nova análise do mês' }).click()
+    await expect(page.getByRole('heading', { name: 'dezembro de 2019' })).toBeVisible()
+
+    const { data: created } = await admin.from('competitor_analyses').select('id, best_competitor_id').eq('client_id', clientId).eq('reference_month', '2019-12-01').single()
+    analysisIds.push(created!.id)
+    expect(created!.best_competitor_id).toBe(competitorIds[0])
+    const { data: copied } = await admin.from('competitor_analysis_entries').select('competitor_id, meta_active_ads, formats, maps_rating, main_offer, instagram_followers').eq('analysis_id', created!.id)
+    const compRow = copied!.find((r) => r.competitor_id === competitorIds[0])!
+    expect(compRow).toMatchObject({ meta_active_ads: 9, formats: ['video'], main_offer: 'Oferta E2E' })
+    expect(Number(compRow.maps_rating)).toBe(4.6)
+    const clientRow = copied!.find((r) => r.competitor_id === null)!
+    expect(clientRow.instagram_followers).toBe(1500)
+    // Nenhum print copiado.
+    const { count: prints } = await admin.from('competitor_prints').select('id', { count: 'exact', head: true }).eq('analysis_id', created!.id)
+    expect(prints).toBe(0)
+
+    // Lado do cliente: anúncios ativos no Meta = 2 (automático), novos no mês = 1.
+    const metaInput = page.getByRole('spinbutton', { name: 'Anúncios ativos no Meta' }).first()
+    await expect(metaInput).toHaveValue('2')
+    await expect(metaInput).toBeDisabled()
+    await expect(page.getByRole('spinbutton', { name: 'Anúncios novos no mês' }).first()).toHaveValue('1')
+    await expect(page.getByText('automático').first()).toBeVisible()
+  } finally {
+    await admin.from('client_ads').delete().eq('client_id', clientId).like('external_ad_id', 'e2e-%')
+    if (analysisIds.length) await admin.from('competitor_analyses').delete().in('id', analysisIds)
+    await admin.from('competitor_analyses').delete().eq('client_id', clientId).eq('reference_month', '2019-12-01')
+    if (competitorIds.length) await admin.from('competitors').delete().in('id', competitorIds)
+  }
+})

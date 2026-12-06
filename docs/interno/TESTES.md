@@ -82,3 +82,4 @@
 ## 66. Análise de concorrentes
 - [ ] **Anúncios do cliente (Parte 0)**: com um cliente Dominação real conectado ao Meta/Google, depois da sincronização de hora em hora, conferir em "Análise de concorrentes" a quantidade de anúncios ativos e os formatos contra o Gerenciador de Anúncios / Google Ads.
 - [ ] **Página (Parte 1)**: em "Análise de concorrentes", o seletor mostra só clientes Dominação; cadastrar 3 concorrentes fictícios num cliente demo, criar a análise do mês e escolher o melhor concorrente (apagar depois).
+- [ ] **Dados do mês (Parte 2)**: preencher um concorrente, adicionar um print (PNG/JPG), criar o mês seguinte com "Copiar do mês anterior" e conferir que os campos vieram e o print não.
