@@ -7,6 +7,7 @@ import { AvailabilitySettingsTab } from '@/components/settings/AvailabilitySetti
 import { ClientSettingsTab } from '@/components/settings/ClientSettingsTab'
 import { ErrorLogsSettingsTab } from '@/components/settings/ErrorLogsSettingsTab'
 import { GlobalSettingsTab } from '@/components/settings/GlobalSettingsTab'
+import { ManagerRemindersCard } from '@/components/settings/ManagerRemindersCard'
 import { UserSettingsTab } from '@/components/settings/UserSettingsTab'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/contexts/AuthContext'
@@ -72,6 +73,7 @@ export default function Settings() {
           <TabsContent value="agency" className="space-y-4">
             <AgencySettingsTab canEdit={role === 'admin'} />
             <AgencyProviderConnectionsCard canEdit={role === 'admin'} />
+            <ManagerRemindersCard />
           </TabsContent>
         )}
 

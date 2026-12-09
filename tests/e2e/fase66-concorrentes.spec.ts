@@ -28,7 +28,9 @@ test('a página lista só clientes Dominação', async ({ page }) => {
 
   await loginAs(page, 'admin')
   await page.goto('/competitors')
+  await expect(page.getByRole('combobox', { name: 'Cliente' })).toContainText('Escolha um cliente Dominação')
   await page.getByRole('combobox', { name: 'Cliente' }).click()
+  await expect(page.getByRole('option')).toHaveCount(dominacao.length)
   const options = (await page.getByRole('option').allInnerTexts()).map((t) => t.replace(/ \(demonstração\)$/, '').trim())
   expect(options.sort()).toEqual([...dominacao].sort())
   for (const name of others) expect(options).not.toContain(name)
@@ -271,5 +273,21 @@ test('Parte 4: C.A.S.S.I.E. não recebe prints nem nomes; publicar leva só a co
     const ids = analysisIds.filter((x) => !x.startsWith('ma:'))
     if (ids.length) await admin.from('competitor_analyses').delete().in('id', ids)
     if (competitorIds.length) await admin.from('competitors').delete().in('id', competitorIds)
+  }
+})
+
+test('Parte 5: Lembretes do gestor nas Configurações (dia do mês)', async ({ page }) => {
+  const admin = await getAuthenticatedClient('admin')
+  const { data: before } = await admin.from('manager_reminder_settings').select('enabled, day_of_month').eq('kind', 'competitor_analysis').single()
+  try {
+    await loginAs(page, 'admin')
+    await page.goto('/settings')
+    await page.getByRole('tab', { name: 'Agência' }).click()
+    await expect(page.getByText('Lembretes do gestor')).toBeVisible()
+    await page.getByRole('combobox', { name: 'Dia do mês do lembrete de análise de concorrentes' }).click()
+    await page.getByRole('option', { name: '15', exact: true }).click()
+    await expect.poll(async () => (await admin.from('manager_reminder_settings').select('day_of_month').eq('kind', 'competitor_analysis').single()).data?.day_of_month).toBe(15)
+  } finally {
+    await admin.from('manager_reminder_settings').update(before!).eq('kind', 'competitor_analysis')
   }
 })

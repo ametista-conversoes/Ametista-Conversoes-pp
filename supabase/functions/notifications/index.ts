@@ -297,6 +297,21 @@ async function dispatchManagerAnalysisOverdue(supabase: SupabaseClient, clientId
   })
 }
 
+/** Fase 66 — lembrete mensal da Análise de concorrentes (dia configurado em
+ * Configurações → Lembretes do gestor), um por cliente Dominação ativo. */
+async function dispatchCompetitorAnalysisReminder(supabase: SupabaseClient, clientId: string) {
+  const { data: client } = await supabase.from('clients').select('id, name, is_demo').eq('id', clientId).maybeSingle()
+  if (!client || client.is_demo) return
+
+  const adminGestorIds = await getAdminGestorUserIds(supabase)
+  await sendPushToUsers(supabase, adminGestorIds, {
+    title: 'Análise de concorrentes do mês',
+    body: `${client.name}: hora de atualizar a análise de concorrentes`,
+    url: `/competitors?cliente=${client.id}`,
+    tag: `competitor-analysis-${client.id}`,
+  })
+}
+
 async function dispatchByKindAndId(supabase: SupabaseClient, kind: string, entityId: string) {
   switch (kind) {
     case 'incident_created':
@@ -321,6 +336,8 @@ async function dispatchByKindAndId(supabase: SupabaseClient, kind: string, entit
       return dispatchManagerAnalysisPublished(supabase, entityId)
     case 'manager_analysis_overdue':
       return dispatchManagerAnalysisOverdue(supabase, entityId)
+    case 'competitor_analysis_reminder':
+      return dispatchCompetitorAnalysisReminder(supabase, entityId)
   }
 }
 
@@ -363,6 +380,7 @@ async function handleTick(req: Request) {
     supabase.rpc('detect_new_renewal_reminders_1d'),
     supabase.rpc('detect_new_manager_analysis_overdue'),
   ])
+  const competitorReminders = await supabase.rpc('detect_new_competitor_analysis_reminders')
 
   const errors = [
     atRisk.error,
@@ -373,6 +391,7 @@ async function handleTick(req: Request) {
     renewal7d.error,
     renewal1d.error,
     analysisOverdue.error,
+    competitorReminders.error,
   ].filter(Boolean)
   if (errors.length > 0) {
     await logServerError('notifications', 'handleTick: rodar detect_new_*', errors)
@@ -388,6 +407,7 @@ async function handleTick(req: Request) {
     ...(renewal7d.data ?? []).map((r: { id: string }) => ({ kind: 'renewal_reminder_7d', id: r.id })),
     ...(renewal1d.data ?? []).map((r: { id: string }) => ({ kind: 'renewal_reminder_1d', id: r.id })),
     ...(analysisOverdue.data ?? []).map((r: { id: string }) => ({ kind: 'manager_analysis_overdue', id: r.id })),
+    ...(competitorReminders.data ?? []).map((r: { id: string }) => ({ kind: 'competitor_analysis_reminder', id: r.id })),
   ]
 
   for (const item of dispatched) {
