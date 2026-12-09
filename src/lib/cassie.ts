@@ -1,3 +1,4 @@
+import type { Conclusion } from '../../supabase/functions/_shared/competitor-compare.ts'
 import type { CassieMode } from '@/lib/cassie-modes'
 import { fetchFriendly } from '@/lib/fetch-friendly'
 import { supabase } from '@/lib/supabase'
@@ -93,4 +94,17 @@ export async function suggestManagerAnalysisDraft(params: SuggestManagerAnalysis
   const body = await res.json()
   if (!res.ok) throw new Error(body.error ?? 'Não foi possível gerar a sugestão.')
   return body.draft as ManagerAnalysisDraft
+}
+
+/** "Sugerir conclusão" da Análise de concorrentes (modo Consultora). O
+ * servidor monta os dados sozinho a partir da análise (sem prints). */
+export async function suggestCompetitorConclusion(analysisId: string): Promise<Conclusion> {
+  const res = await fetchFriendly(`${FUNCTIONS_BASE}/suggest-competitor-conclusion`, {
+    method: 'POST',
+    headers: { ...(await authHeaders()), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ analysis_id: analysisId }),
+  })
+  const body = await res.json()
+  if (!res.ok) throw new Error(body.error ?? 'Não foi possível gerar a sugestão.')
+  return body.draft as Conclusion
 }

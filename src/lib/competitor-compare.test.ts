@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { clientAdSummary } from '../../supabase/functions/_shared/client-ads.ts'
 import {
+  buildConclusionPayload,
   clientAutoValues,
+  conclusionText,
+  parseConclusionDraft,
   compareEntries,
   copyEntryForNewMonth,
   emptyEntry,
@@ -152,5 +155,37 @@ describe('Análise de concorrentes — mudanças mês a mês', () => {
     expect(monthChanges(null, entry({ meta_active_ads: 3 }))).toEqual([])
     expect(monthChanges(entry({ meta_active_ads: null }), entry({ meta_active_ads: 3 }))).toEqual([])
     expect(monthChanges(entry({ meta_active_ads: 5 }), entry({ meta_active_ads: 2 }))).toEqual(['-3 anúncios ativos no Meta'])
+  })
+})
+
+describe('Análise de concorrentes — conclusão', () => {
+  it('o que vai para a C.A.S.S.I.E.: tabela e mudanças, concorrentes anônimos, só valores de campo', () => {
+    const payload = buildConclusionPayload({
+      monthLabel: 'dezembro de 2026',
+      client: entry({ meta_active_ads: 2 }),
+      best: { cur: entry({ meta_active_ads: 8, main_offer: 'Clareamento' }), prev: entry({ meta_active_ads: 5 }) },
+      others: [{ cur: entry({ maps_rating: 4.2 }), prev: null }],
+    })
+    expect(payload).toContain('Anúncios ativos no Meta | 2 | 8 | concorrente')
+    expect(payload).toContain('- Concorrente principal: +3 anúncios ativos no Meta')
+    expect(payload).toContain('- Concorrente B: sem dados do mês anterior')
+    expect(payload).not.toMatch(/https?:|competitor-prints|\.png|\.jpe?g|print/i)
+  })
+
+  it('texto publicado e leitura da resposta da IA', () => {
+    const draft = parseConclusionDraft({
+      alerts: ' A ',
+      oportunidades: 'B',
+      actions: [{ acao: 'Testar vídeo', responsavel: 'Gestor', como_medir: 'CTR > 1,5% em 30 dias' }, { acao: '' }, { acao: 'X' }, { acao: 'Y' }],
+    })
+    expect(draft).toEqual({
+      alerts: 'A',
+      opportunities: 'B',
+      actions: [
+        { acao: 'Testar vídeo', responsavel: 'Gestor', como_medir: 'CTR > 1,5% em 30 dias' },
+        { acao: 'X', responsavel: '', como_medir: '' },
+      ],
+    })
+    expect(conclusionText(draft)).toBe('Alertas: A\n\nOportunidades: B\n\nAções para o próximo mês:\n1. Testar vídeo — responsável: Gestor — como medir: CTR > 1,5% em 30 dias\n2. X')
   })
 })

@@ -314,3 +314,82 @@ export function monthChanges(prev: EntryValues | null, cur: EntryValues): string
 export function copyEntryForNewMonth(prev: EntryValues): EntryValues {
   return { ...prev, formats: [...prev.formats] }
 }
+
+// ------------------------------------------------ conclusão
+export interface ConclusionAction {
+  acao: string
+  responsavel: string
+  como_medir: string
+}
+
+export interface Conclusion {
+  alerts: string | null
+  opportunities: string | null
+  actions: ConclusionAction[]
+}
+
+/** Nome anônimo dos concorrentes fora da tela do gestor (C.A.S.S.I.E., texto
+ * publicado e PDF): o principal e os demais por letra. */
+export const anonymousName = (index: number, isBest: boolean) => (isBest ? 'Concorrente principal' : `Concorrente ${String.fromCharCode(66 + index)}`)
+
+/** O que a C.A.S.S.I.E. recebe em "Sugerir conclusão": a tabela de
+ * comparação e as mudanças do mês, com concorrentes anônimos. Só valores de
+ * campo — nenhum print, link, nome ou observação livre entra aqui. */
+export function buildConclusionPayload(input: {
+  monthLabel: string
+  client: EntryValues
+  best: { cur: EntryValues; prev: EntryValues | null } | null
+  others: Array<{ cur: EntryValues; prev: EntryValues | null }>
+}): string {
+  const lines: string[] = [`Mês de referência: ${input.monthLabel}`]
+  if (input.best) {
+    lines.push('\n## Cliente × Concorrente principal', 'campo | cliente | concorrente principal | quem está na frente')
+    for (const r of compareEntries(input.client, input.best.cur)) {
+      lines.push([r.label, r.client, r.competitor, r.leader ?? '—'].join(' | '))
+      if (r.note) lines.push(`  obs.: ${r.note}`)
+    }
+  } else {
+    lines.push('\nSem concorrente principal escolhido neste mês.')
+  }
+  const all = [...(input.best ? [{ name: anonymousName(0, true), ...input.best }] : []), ...input.others.map((o, i) => ({ name: anonymousName(i, false), ...o }))]
+  lines.push('\n## Mudanças desde o mês anterior')
+  for (const c of all) {
+    const changes = monthChanges(c.prev, c.cur)
+    lines.push(`- ${c.name}: ${c.prev ? (changes.length ? changes.join('; ') : 'nada mudou nos campos preenchidos') : 'sem dados do mês anterior'}`)
+  }
+  return lines.join('\n')
+}
+
+/** Texto publicado na Análise do Gestor (seção de concorrência) e no PDF. */
+export function conclusionText(c: Conclusion): string {
+  const parts: string[] = []
+  if (c.alerts?.trim()) parts.push(`Alertas: ${c.alerts.trim()}`)
+  if (c.opportunities?.trim()) parts.push(`Oportunidades: ${c.opportunities.trim()}`)
+  const actions = c.actions.filter((a) => a.acao.trim())
+  if (actions.length) {
+    parts.push(
+      `Ações para o próximo mês:\n${actions
+        .map((a, i) => `${i + 1}. ${a.acao.trim()}${a.responsavel.trim() ? ` — responsável: ${a.responsavel.trim()}` : ''}${a.como_medir.trim() ? ` — como medir: ${a.como_medir.trim()}` : ''}`)
+        .join('\n')}`,
+    )
+  }
+  return parts.join('\n\n')
+}
+
+/** Normaliza a resposta da C.A.S.S.I.E. (JSON) num rascunho de conclusão. */
+export function parseConclusionDraft(raw: unknown): Conclusion {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+  const actions = Array.isArray(o.actions) ? o.actions : Array.isArray(o.acoes) ? o.acoes : []
+  return {
+    alerts: str(o.alerts ?? o.alertas) || null,
+    opportunities: str(o.opportunities ?? o.oportunidades) || null,
+    actions: actions
+      .slice(0, 3)
+      .map((a) => {
+        const x = (a && typeof a === 'object' ? a : {}) as Record<string, unknown>
+        return { acao: str(x.acao ?? x.action), responsavel: str(x.responsavel), como_medir: str(x.como_medir ?? x.medida) }
+      })
+      .filter((a) => a.acao),
+  }
+}

@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CompetitorComparison } from '@/components/competitors/CompetitorComparison'
+import { ConclusionCard } from '@/components/competitors/ConclusionCard'
 import { EntryForm } from '@/components/competitors/EntryForm'
 import { PrintsField } from '@/components/competitors/PrintsField'
 import {
@@ -25,10 +26,11 @@ interface MonthAnalysisPanelProps {
   analysis: CompetitorAnalysisRecord
   competitors: CompetitorRecord[]
   previous: CompetitorAnalysisRecord | null
+  clientName: string
 }
 
 /** Análise de um mês: melhor concorrente, dados, comparação e conclusão. */
-export function MonthAnalysisPanel({ analysis, competitors, previous }: MonthAnalysisPanelProps) {
+export function MonthAnalysisPanel({ analysis, competitors, previous, clientName }: MonthAnalysisPanelProps) {
   const update = useUpdateAnalysis()
   const copy = useCopyFromPrevious()
   const { data: entries, isLoading: entriesLoading } = useAnalysisEntries(analysis.id)
@@ -48,6 +50,7 @@ export function MonthAnalysisPanel({ analysis, competitors, previous }: MonthAna
   }
   // Publicada: o lado do cliente fica como foi gravado na publicação.
   const clientAuto = published ? {} : (auto?.values ?? {})
+  const clientValues = mergeClientValues(entryOf(null), clientAuto)
   const autoNotes: Partial<Record<keyof EntryValues, string>> = auto?.oldestIsFirstSeen
     ? { oldest_ad_days: 'Google: no ar desde pelo menos a 1ª sincronização (a API não informa a data de criação).' }
     : {}
@@ -134,7 +137,7 @@ export function MonthAnalysisPanel({ analysis, competitors, previous }: MonthAna
       </Card>
 
       <CompetitorComparison
-        clientValues={mergeClientValues(entryOf(null), clientAuto)}
+        clientValues={clientValues}
         competitors={inMonth}
         bestCompetitorId={analysis.best_competitor_id}
         entryOf={(id) => {
@@ -146,6 +149,8 @@ export function MonthAnalysisPanel({ analysis, competitors, previous }: MonthAna
           return e ? { ...e } : null
         }}
       />
+
+      <ConclusionCard key={`${analysis.id}-${analysis.status}`} analysis={analysis} clientName={clientName} clientValues={clientValues} />
 
       {published && analysis.published_at && <p className="text-xs text-muted-foreground">Publicada em {formatDate(analysis.published_at)}.</p>}
 

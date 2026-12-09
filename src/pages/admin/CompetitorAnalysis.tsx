@@ -77,12 +77,12 @@ export default function CompetitorAnalysis() {
         </Card>
       )}
 
-      {client && <ClientCompetitorArea key={client.id} clientId={client.id} isDemo={client.is_demo} />}
+      {client && <ClientCompetitorArea key={client.id} clientId={client.id} clientName={client.name} isDemo={client.is_demo} />}
     </div>
   )
 }
 
-function ClientCompetitorArea({ clientId, isDemo }: { clientId: string; isDemo: boolean }) {
+function ClientCompetitorArea({ clientId, clientName, isDemo }: { clientId: string; clientName: string; isDemo: boolean }) {
   const [params, setParams] = useSearchParams()
   const { data: competitors } = useCompetitors(clientId)
   const { data: analyses } = useCompetitorAnalyses(clientId)
@@ -174,6 +174,7 @@ function ClientCompetitorArea({ clientId, isDemo }: { clientId: string; isDemo: 
               <MonthAnalysisPanel
                 key={selected.id}
                 analysis={selected}
+                clientName={clientName}
                 competitors={competitors ?? []}
                 previous={analyses?.find((a) => a.reference_month === previousMonth(selected.reference_month)) ?? null}
               />

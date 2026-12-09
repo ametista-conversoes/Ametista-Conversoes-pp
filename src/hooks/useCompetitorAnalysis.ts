@@ -5,15 +5,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
-import { clientAdSummary, type ClientAdRow } from '../../supabase/functions/_shared/client-ads.ts'
-import {
-  clientAutoValues,
-  copyEntryForNewMonth,
-  pickEntryValues,
-  weightedImpressionShare,
-  type EntryValues,
-} from '../../supabase/functions/_shared/competitor-compare.ts'
-import { addMonths, monthPeriod, todayIso } from '@/lib/metrics'
+import { conclusionText, copyEntryForNewMonth, pickEntryValues, type Conclusion, type EntryValues } from '../../supabase/functions/_shared/competitor-compare.ts'
+import { fetchClientAuto, type ClientAuto } from '../../supabase/functions/_shared/competitor-data.ts'
+import { addMonths, monthPeriod } from '@/lib/metrics'
 
 export interface DominacaoClient {
   id: string
@@ -241,65 +235,13 @@ export function useSaveEntry() {
 }
 
 // ------------------------------------------------ valores automáticos do cliente
-export interface ClientAuto {
-  values: Partial<EntryValues>
-  hasMeta: boolean
-  hasGoogle: boolean
-  oldestIsFirstSeen: boolean
-  /** Sugestão para a oferta principal: o criativo aprovado mais recente. */
-  offerSuggestion: string | null
-}
-
-/** Dados que o app já tem do cliente para o mês de referência. */
-export async function fetchClientAuto(clientId: string, referenceMonth: string, today: string = todayIso()): Promise<ClientAuto> {
-  const period = monthPeriod(referenceMonth, today)
-  const [conns, ads, snaps, creative] = await Promise.all([
-    supabase.from('digital_asset_connections').select('provider, digital_assets!inner(client_id)').eq('digital_assets.client_id', clientId),
-    supabase.from('client_ads').select('channel, format, active, started_at, started_is_first_seen').eq('client_id', clientId),
-    supabase
-      .from('campaign_performance_snapshots')
-      .select('impressions, search_impression_share')
-      .eq('client_id', clientId)
-      .eq('channel', 'google_ads')
-      .gte('snapshot_date', period.start)
-      .lte('snapshot_date', period.end),
-    supabase
-      .from('catalog_entries')
-      .select('conteudo')
-      .eq('client_id', clientId)
-      .eq('catalog_type', 'criativo')
-      .eq('tipo', 'texto')
-      .eq('status', 'aprovado_implementado')
-      .order('created_at', { ascending: false })
-      .limit(1),
-  ])
-  for (const r of [conns, ads, snaps, creative]) if (r.error) throw r.error
-  const providers = new Set(((conns.data ?? []) as Array<{ provider: string }>).map((c) => c.provider))
-  const adRows = (ads.data ?? []) as ClientAdRow[]
-  const hasMeta = providers.has('meta_ads') || adRows.some((a) => a.channel === 'meta_ads')
-  const hasGoogle = providers.has('google_ads') || adRows.some((a) => a.channel === 'google_ads')
-  const summary = clientAdSummary(adRows, referenceMonth, period.end)
-  const share = weightedImpressionShare(
-    ((snaps.data ?? []) as Array<{ impressions: number; search_impression_share: number | null }>).map((s) => ({
-      impressions: Number(s.impressions ?? 0),
-      search_impression_share: s.search_impression_share == null ? null : Number(s.search_impression_share),
-    })),
-  )
-  const offer = ((creative.data ?? []) as Array<{ conteudo: string }>)[0]?.conteudo ?? null
-  return {
-    values: clientAutoValues(summary, { hasMeta, hasGoogle, impressionShare: share }),
-    hasMeta,
-    hasGoogle,
-    oldestIsFirstSeen: summary.oldestIsFirstSeen,
-    offerSuggestion: offer ? offer.split('\n')[0].slice(0, 140) : null,
-  }
-}
+export type { ClientAuto }
 
 export function useClientAuto(clientId: string | null, referenceMonth: string | null) {
   return useQuery({
     queryKey: ['competitor-client-auto', clientId, referenceMonth],
     enabled: !!clientId && !!referenceMonth,
-    queryFn: () => fetchClientAuto(clientId as string, referenceMonth as string),
+    queryFn: () => fetchClientAuto(supabase, clientId as string, referenceMonth as string),
   })
 }
 
@@ -356,3 +298,91 @@ export function useDeletePrint() {
 
 /** Mês anterior (AAAA-MM-01) de um mês de referência. */
 export const previousMonth = (month: string) => addMonths(month, -1)
+
+/** Publicar: grava o retrato do cliente no mês (valores automáticos da
+ * hora), leva a conclusão (anônima) para a Análise do Gestor estratégica
+ * mensal do mesmo mês — cria um rascunho dela se ainda não existir — e marca
+ * a análise como publicada. O cliente vê a seção quando a Análise do Gestor
+ * estiver publicada; dados brutos e prints continuam só com o gestor. */
+export function usePublishAnalysis() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ analysis, clientValues, conclusion }: { analysis: CompetitorAnalysisRecord; clientValues: EntryValues; conclusion: Conclusion }) => {
+      const text = conclusionText(conclusion)
+      if (!text) throw new Error('Preencha a conclusão antes de publicar.')
+
+      const { data: clientRow } = await supabase
+        .from('competitor_analysis_entries')
+        .select('id')
+        .eq('analysis_id', analysis.id)
+        .is('competitor_id', null)
+        .maybeSingle()
+      const frozen = { ...pickEntryValues(clientValues) }
+      const { error: entryErr } = clientRow
+        ? await supabase.from('competitor_analysis_entries').update(frozen).eq('id', clientRow.id)
+        : await supabase.from('competitor_analysis_entries').insert({ ...frozen, analysis_id: analysis.id, competitor_id: null })
+      if (entryErr) throw entryErr
+
+      const period = monthPeriod(analysis.reference_month, '9999-12-31')
+      const { data: existing, error: findErr } = await supabase
+        .from('manager_analyses')
+        .select('id, extra_fields')
+        .eq('client_id', analysis.client_id)
+        .eq('tipo', 'estrategica_mensal')
+        .eq('period_start', period.start)
+        .eq('period_end', period.end)
+        .maybeSingle()
+      if (findErr) throw findErr
+      let managerAnalysisId: string
+      if (existing) {
+        const { error } = await supabase
+          .from('manager_analyses')
+          .update({ extra_fields: { ...((existing.extra_fields as Record<string, unknown>) ?? {}), concorrencia: text } })
+          .eq('id', existing.id)
+        if (error) throw error
+        managerAnalysisId = existing.id
+      } else {
+        const { data: user } = await supabase.auth.getUser()
+        const { data, error } = await supabase
+          .from('manager_analyses')
+          .insert({
+            client_id: analysis.client_id,
+            period_start: period.start,
+            period_end: period.end,
+            tipo: 'estrategica_mensal',
+            status: 'rascunho',
+            created_by: user.user?.id ?? null,
+            extra_fields: { concorrencia: text },
+          })
+          .select('id')
+          .single()
+        if (error) throw error
+        managerAnalysisId = data.id
+      }
+
+      const { error } = await supabase
+        .from('competitor_analyses')
+        .update({
+          status: 'publicada',
+          published_at: new Date().toISOString(),
+          manager_analysis_id: managerAnalysisId,
+          alerts: conclusion.alerts,
+          opportunities: conclusion.opportunities,
+          actions: conclusion.actions,
+        })
+        .eq('id', analysis.id)
+      if (error) throw error
+      return { created: !existing }
+    },
+    onSuccess: (r, v) => {
+      qc.invalidateQueries({ queryKey: ['competitor-analyses', v.analysis.client_id] })
+      qc.invalidateQueries({ queryKey: ['competitor-entries', v.analysis.id] })
+      toast.success(
+        r.created
+          ? 'Publicada. Criei o rascunho da Análise estratégica do mês com a seção de concorrência — o cliente vê quando você publicar essa análise.'
+          : 'Publicada. A seção de concorrência foi para a Análise estratégica do mês.',
+      )
+    },
+    onError: (e: Error) => toast.error(e.message || 'Não foi possível publicar.'),
+  })
+}

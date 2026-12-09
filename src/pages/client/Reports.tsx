@@ -469,6 +469,12 @@ export default function Reports() {
                       {a.otimizacoes_realizadas}
                     </p>
                   )}
+                  {typeof a.extra_fields?.concorrencia === 'string' && a.extra_fields.concorrencia.trim() && (
+                    <div className="text-muted-foreground" data-testid="analysis-concorrencia">
+                      <span className="text-foreground">Análise de concorrência: </span>
+                      <p className="whitespace-pre-line">{a.extra_fields.concorrencia}</p>
+                    </div>
+                  )}
                   {a.proximos_passos.length > 0 && (
                     <div className="text-muted-foreground">
                       <span className="text-foreground">Próximos passos:</span>

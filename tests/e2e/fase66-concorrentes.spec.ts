@@ -201,3 +201,75 @@ test('Parte 3: comparação, mudanças do mês e visão rápida na tela', async 
     if (competitorIds.length) await admin.from('competitors').delete().in('id', competitorIds)
   }
 })
+
+test('Parte 4: C.A.S.S.I.E. não recebe prints nem nomes; publicar leva só a conclusão ao cliente', async ({ page }) => {
+  const admin = await getAuthenticatedClient('admin')
+  const { data: client } = await admin.from('clients').select('id').eq('name', DEMO_NAME).single()
+  const clientId = client!.id as string
+  const competitorIds: string[] = []
+  const analysisIds: string[] = []
+  const printPath = `${clientId}/e2e/print-secreto-e2e.png`
+  try {
+    const { data: comps } = await admin
+      .from('competitors')
+      .insert([{ client_id: clientId, name: 'Odonto Nome Secreto E2E', site_url: 'https://exemplo.invalid/segredo' }])
+      .select('id')
+    competitorIds.push(...(comps ?? []).map((c) => c.id))
+    const { data: an } = await admin
+      .from('competitor_analyses')
+      .insert({ client_id: clientId, reference_month: '2019-12-01', best_competitor_id: competitorIds[0] })
+      .select('id')
+      .single()
+    analysisIds.push(an!.id)
+    await admin.from('competitor_analysis_entries').insert({ analysis_id: an!.id, competitor_id: competitorIds[0], formats: ['video'], meta_active_ads: 12, notes: 'observação secreta E2E' })
+    await admin.from('competitor_prints').insert({ analysis_id: an!.id, competitor_id: competitorIds[0], storage_path: printPath, kind: 'anuncio' })
+
+    // O que a Consultora receberia (dry_run: sem chamar a OpenAI).
+    const token = (await admin.auth.getSession()).data.session!.access_token
+    const res = await fetch(`${process.env.VITE_SUPABASE_URL}/functions/v1/CASSIE/suggest-competitor-conclusion`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, apikey: process.env.VITE_SUPABASE_ANON_KEY!, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ analysis_id: an!.id, dry_run: true }),
+    })
+    const resBody = (await res.json()) as { payload: string; error?: string }
+    expect(res.status, resBody.error).toBe(200)
+    const { payload } = resBody
+    expect(payload).toContain('Anúncios ativos no Meta')
+    expect(payload).toContain('| 12 |')
+    for (const secret of ['print-secreto', printPath, 'Nome Secreto', 'exemplo.invalid', 'observação secreta']) expect(payload).not.toContain(secret)
+
+    // Publicar pela tela.
+    await loginAs(page, 'admin')
+    await page.goto(`/competitors?cliente=${clientId}&mes=${an!.id}`)
+    await page.getByLabel('Alertas').fill('O concorrente principal renova anúncios toda semana.')
+    await page.getByLabel('Oportunidades').fill('Vídeos curtos com depoimento.')
+    await page.getByLabel('Ação 1', { exact: true }).fill('Publicar 2 vídeos novos')
+    await page.getByLabel('Responsável pela ação 1').fill('Gestor de tráfego')
+    await page.getByLabel('Como medir a ação 1').fill('2 vídeos no ar até dia 15')
+    await page.getByRole('button', { name: 'Publicar' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Publicar' }).click()
+    await expect(page.getByText('Publicada', { exact: true })).toBeVisible()
+
+    const { data: published } = await admin.from('competitor_analyses').select('status, manager_analysis_id').eq('id', an!.id).single()
+    expect(published!.status).toBe('publicada')
+    const { data: ma } = await admin.from('manager_analyses').select('id, status, extra_fields').eq('id', published!.manager_analysis_id).single()
+    const text = (ma!.extra_fields as { concorrencia: string }).concorrencia
+    expect(text).toContain('Alertas: O concorrente principal renova anúncios toda semana.')
+    expect(text).toContain('1. Publicar 2 vídeos novos — responsável: Gestor de tráfego — como medir: 2 vídeos no ar até dia 15')
+    expect(text).not.toContain('Nome Secreto')
+
+    // Cliente: não vê enquanto a Análise do Gestor é rascunho; vê a conclusão quando ela é publicada.
+    const demo = await demoClientSession()
+    const { data: hidden } = await demo.from('manager_analyses').select('id').eq('id', ma!.id)
+    expect(hidden).toEqual([])
+    await admin.from('manager_analyses').update({ status: 'publicada', published_at: new Date().toISOString() }).eq('id', ma!.id)
+    const { data: visible } = await demo.from('manager_analyses').select('extra_fields').eq('id', ma!.id).single()
+    expect((visible!.extra_fields as { concorrencia: string }).concorrencia).toBe(text)
+    analysisIds.push(`ma:${ma!.id}`)
+  } finally {
+    for (const id of analysisIds.filter((x) => x.startsWith('ma:'))) await admin.from('manager_analyses').delete().eq('id', id.slice(3))
+    const ids = analysisIds.filter((x) => !x.startsWith('ma:'))
+    if (ids.length) await admin.from('competitor_analyses').delete().in('id', ids)
+    if (competitorIds.length) await admin.from('competitors').delete().in('id', competitorIds)
+  }
+})

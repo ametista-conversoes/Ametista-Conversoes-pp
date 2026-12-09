@@ -71,7 +71,9 @@ import {
   type MonthKpis,
   type MonthTotals,
 } from './context.ts'
-import { goalCurrentValue, todayIso } from '../_shared/metrics.ts'
+import { goalCurrentValue, monthName, todayIso, addMonths } from '../_shared/metrics.ts'
+import { buildConclusionPayload, mergeClientValues, parseConclusionDraft, pickEntryValues, type EntryValues } from '../_shared/competitor-compare.ts'
+import { fetchClientAuto } from '../_shared/competitor-data.ts'
 import { fetchLast7, fetchMonthsForClients, type MonthResult } from '../_shared/metrics-data.ts'
 
 // Fase 64: o modelo de cada modo/uso vem da tabela `cassie_model_config`
@@ -1021,6 +1023,118 @@ ${contextText}`
 }
 
 // ---------------------------------------------------------------------------
+// Fase 66 — Análise de concorrentes: "Sugerir conclusão" (modo Consultora,
+// modelo forte). Recebe só a tabela de comparação e as mudanças do mês, com
+// concorrentes anônimos — a tabela competitor_prints nunca é lida aqui.
+
+/** Monta o que a Consultora recebe para uma análise de concorrentes. */
+export async function buildCompetitorConclusionInput(supabase: SupabaseClient, analysisId: string, today: string = todayIso()) {
+  const { data: analysis } = await supabase
+    .from('competitor_analyses')
+    .select('id, client_id, reference_month, best_competitor_id')
+    .eq('id', analysisId)
+    .maybeSingle()
+  if (!analysis) return null
+  const { data: previous } = await supabase
+    .from('competitor_analyses')
+    .select('id')
+    .eq('client_id', analysis.client_id)
+    .eq('reference_month', addMonths(analysis.reference_month, -1))
+    .maybeSingle()
+  const entryCols = 'competitor_id, meta_active_ads, google_advertises, google_ads_count, formats, new_ads_month, oldest_ad_days, main_offer, ad_destination, maps_rating, maps_reviews, responds_reviews, instagram_followers, instagram_posts_month, page_speed_mobile, whatsapp_response_minutes, auction_overlap_rate, auction_impression_share'
+  const [{ data: cur }, { data: prev }, { data: comps }] = await Promise.all([
+    supabase.from('competitor_analysis_entries').select(entryCols).eq('analysis_id', analysis.id),
+    previous ? supabase.from('competitor_analysis_entries').select(entryCols).eq('analysis_id', previous.id) : Promise.resolve({ data: [] }),
+    supabase.from('competitors').select('id, active').eq('client_id', analysis.client_id).order('created_at'),
+  ])
+  const find = (rows: unknown, id: string | null): EntryValues | null => {
+    const r = ((rows ?? []) as Array<Record<string, unknown>>).find((x) => (x.competitor_id ?? null) === id)
+    return r ? pickEntryValues(r) : null
+  }
+  const auto = await fetchClientAuto(supabase, analysis.client_id, analysis.reference_month, today)
+  const client = mergeClientValues(find(cur, null) ?? pickEntryValues(null), auto.values)
+  const inMonth = ((comps ?? []) as Array<{ id: string; active: boolean }>).filter((c) => c.active || find(cur, c.id))
+  const best = analysis.best_competitor_id ? find(cur, analysis.best_competitor_id) : null
+  const others = inMonth
+    .filter((c) => c.id !== analysis.best_competitor_id)
+    .map((c) => ({ cur: find(cur, c.id), prev: find(prev, c.id) }))
+    .filter((o): o is { cur: EntryValues; prev: EntryValues | null } => o.cur != null)
+  return {
+    clientId: analysis.client_id as string,
+    payload: buildConclusionPayload({
+      monthLabel: monthName(analysis.reference_month),
+      client,
+      best: best ? { cur: best, prev: find(prev, analysis.best_competitor_id) } : null,
+      others,
+    }),
+  }
+}
+
+const COMPETITOR_CONCLUSION_RULES = `Você é a Cassie no modo Consultora, ajudando o gestor de tráfego da Ametista Conversões a fechar a análise mensal de concorrência de um cliente do plano Dominação, que será apresentada ao cliente na reunião.
+Use só os dados abaixo (comparação do cliente com o concorrente principal e as mudanças do mês). Não invente números. Gasto, CPL, conversões e vendas dos concorrentes não são públicos: nunca fale deles.
+Regras:
+- Inspire, nunca copie: proponha ideias adaptadas ao cliente, nunca "fazer igual ao concorrente".
+- Nada de comparação depreciativa ou de falar mal de concorrente (os conselhos profissionais de saúde proíbem) — fale do que o cliente pode fazer melhor.
+- Não cite nomes de concorrentes; use "concorrente principal" ou "concorrentes".
+- Ações concretas e mensuráveis, com responsável (ex.: "Gestor de tráfego", "Cliente", "Equipe de atendimento") e como medir (número e prazo).
+Responda em português do Brasil, direto, sem floreio, SÓ com um objeto JSON válido (sem markdown), com exatamente estas chaves:
+- alerts (string, 2 a 4 frases: o que o concorrente principal faz que merece atenção)
+- opportunities (string, 2 a 4 frases: onde o cliente pode ganhar espaço)
+- actions (array com exatamente 3 objetos {"acao": string, "responsavel": string, "como_medir": string})`
+
+async function handleSuggestCompetitorConclusion(req: Request) {
+  const auth = await requireCassieCaller(req)
+  if (auth instanceof Response) return auth
+  if (auth.role !== 'admin' && auth.role !== 'gestor') return jsonResponse({ error: 'Só admin/gestor pode pedir a conclusão.' }, 403)
+  const limited = await enforceRateLimit(auth.userId, [
+    { bucket: 'cassie_competitor_burst', windowSeconds: 300, maxHits: 5 },
+    { bucket: 'cassie_competitor_daily', windowSeconds: 86400, maxHits: 30 },
+  ])
+  if (limited) return limited
+
+  let body: { analysis_id?: string; dry_run?: boolean }
+  try {
+    body = await req.json()
+  } catch {
+    return jsonResponse({ error: 'Corpo inválido' }, 400)
+  }
+  if (!body.analysis_id) return jsonResponse({ error: 'analysis_id é obrigatório' }, 400)
+
+  const supabase = getServiceClient()
+  const input = await buildCompetitorConclusionInput(supabase, body.analysis_id)
+  if (!input) return jsonResponse({ error: 'Análise não encontrada' }, 404)
+  // dry_run: devolve só o que seria enviado (usado no teste de que prints não vão).
+  if (body.dry_run) return jsonResponse({ payload: input.payload })
+
+  const openaiKey = Deno.env.get('Openai_api_key')
+  if (!openaiKey) return jsonResponse({ error: 'A chave da OpenAI ainda não foi configurada nesta função (falta o segredo Openai_api_key).' }, 400)
+
+  const { ok, body: openaiBody } = await callOpenAI({
+    supabase,
+    configKey: 'consultora',
+    route: 'suggest-competitor-conclusion',
+    mode: 'consultora',
+    clientId: input.clientId,
+    userId: auth.userId,
+    openaiKey,
+    payload: {
+      instructions: `${COMPETITOR_CONCLUSION_RULES}\n\n--- Dados ---\n${input.payload}`,
+      input: [{ role: 'user', content: 'Gere a conclusão agora, no formato JSON pedido.' }],
+      text: { format: { type: 'json_object' } },
+    },
+  })
+  if (!ok) return openaiErrorResponse('handleSuggestCompetitorConclusion', openaiBody)
+  const replyText = extractReplyText(openaiBody)
+  if (!replyText) return jsonResponse({ error: 'A Cassie não conseguiu gerar uma sugestão.' }, 502)
+  try {
+    return jsonResponse({ draft: parseConclusionDraft(JSON.parse(replyText)) })
+  } catch {
+    await logServerError('cassie', 'handleSuggestCompetitorConclusion: JSON inválido da OpenAI', { replyText })
+    return jsonResponse({ error: 'A Cassie gerou uma resposta em formato inesperado. Tente de novo.' }, 502)
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Fase 64, Parte 4 — bateria de testes (`npm run eval:cassie`). Rotas só pra
 // admin, sem histórico e sem gravar conversa (só o cassie_usage_log, com
 // route 'eval'/'eval-judge'). A chave da OpenAI nunca sai desta função.
@@ -1183,6 +1297,7 @@ async function routeRequest(req: Request, url: URL): Promise<Response> {
     if (req.method === 'POST' && url.pathname.endsWith('/chat')) return await handleChat(req)
     if (req.method === 'POST' && url.pathname.endsWith('/persuasive-copy')) return await handlePersuasiveCopy(req)
     if (req.method === 'POST' && url.pathname.endsWith('/suggest-analysis-draft')) return await handleSuggestAnalysisDraft(req)
+    if (req.method === 'POST' && url.pathname.endsWith('/suggest-competitor-conclusion')) return await handleSuggestCompetitorConclusion(req)
     if (req.method === 'POST' && url.pathname.endsWith('/eval-judge')) return await handleEvalJudge(req)
     if (req.method === 'POST' && url.pathname.endsWith('/eval')) return await handleEval(req)
     return jsonResponse({ error: 'Rota não encontrada. Use /chat, /persuasive-copy ou /suggest-analysis-draft.' }, 404)
