@@ -83,5 +83,16 @@
 - [ ] **Anúncios do cliente (Parte 0)**: com um cliente Dominação real conectado ao Meta/Google, depois da sincronização de hora em hora, conferir em "Análise de concorrentes" a quantidade de anúncios ativos e os formatos contra o Gerenciador de Anúncios / Google Ads.
 - [ ] **Página (Parte 1)**: em "Análise de concorrentes", o seletor mostra só clientes Dominação; cadastrar 3 concorrentes fictícios num cliente demo, criar a análise do mês e escolher o melhor concorrente (apagar depois).
 - [ ] **Dados do mês (Parte 2)**: preencher um concorrente, adicionar um print (PNG/JPG), criar o mês seguinte com "Copiar do mês anterior" e conferir que os campos vieram e o print não.
+- [ ] **Comparação (Parte 3)**: com 2 meses preenchidos, conferir a tabela cliente × melhor concorrente ("quem está na frente" e o aviso de anúncio estável), as mudanças do mês e a visão rápida.
 - [ ] **Conclusão (Parte 4)**: "Sugerir conclusão", revisar, Publicar; abrir a Análise do Gestor estratégica do mês e ver a seção de concorrência; publicar essa análise e conferir no login do cliente (Relatórios → Análises) que aparece só a conclusão, sem nomes. Baixar o PDF da reunião (1 página).
 - [ ] **Lembrete (Parte 5)**: em Configurações → Agência → "Lembretes do gestor", mudar o dia para hoje com push ativado no celular/computador e conferir que chega 1 aviso por cliente Dominação ativo (Studio Prisma), só uma vez. Voltar para o dia 22 depois.
+- [ ] **Sugestão anônima**: ao usar "Sugerir conclusão", confirmar que o texto não cita nomes de concorrentes nem fala mal deles.
+
+## 65b. Outras mudanças de 06/12 ainda não conferidas por você
+- [ ] **Riscos da Auditora**: pedir o "relatório de lucro" e conferir os riscos numerados 1, 2, 3, com "Evidência:" e "Ação recomendada:" em negrito.
+- [ ] **Mensalidade antes do dia 20**: PDF do Histórico Mensal do mês atual mostra "Mensalidade … (vence 20/mm)" e o resultado sem ela; do dia 20 em diante, com ela.
+- [ ] **Mensalidade de meses anteriores na C.A.S.S.I.E.**: depois de "Recriar" a demo, perguntar à Auditora o resultado de novembro — deve trazer a mensalidade e o resultado (antes dizia que não tinha).
+- [ ] **Campo "Receita" do projeto**: abrir um projeto e editar a Receita — continua funcionando depois da limpeza do banco (migration-116).
+- [ ] **Mensalidade negociada no portal do cliente**: logado como Studio Prisma, Configurações → mensalidade mostra R$ 1.800.
+- [ ] **Depois da atualização de dependências (`npm audit fix` + dompurify 3.5.0)**: baixar um PDF de relatório e navegar pelas páginas principais (rotas do react-router atualizado).
+- [ ] **Decidir sobre a função `cassie` minúscula** (idêntica à `CASSIE`): dar ok para apagar.
