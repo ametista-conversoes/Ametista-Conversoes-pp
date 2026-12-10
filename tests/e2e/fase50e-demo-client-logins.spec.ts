@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 // Fase 50.E — login do Portal do Cliente pros 2 clientes demo. Senha
-// fixa + e-mails documentados fora do git (docs/interno/credenciais-demo.local.md)
+// fixa + e-mails documentados fora do git (`.env.local` (DEMO_LOGIN_*))
 // — a senha vem de DEMO_LOGIN_PASSWORD em .env.local (igual o secret da
 // Edge Function, nunca um literal aqui no código versionado). Não
 // reaproveita TEST_ACCOUNTS/loginAs de fixtures.ts (contas diferentes,

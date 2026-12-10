@@ -149,9 +149,9 @@ async function ensureLojaAuroraDemoFlag(supabase: SupabaseClient): Promise<strin
 // de Edge Function (Supabase > Edge Functions > Secrets), o mesmo
 // mecanismo já usado por SUPABASE_SERVICE_ROLE_KEY/FRONTEND_URL acima.
 // O valor em si só existe no secret e no arquivo local
-// docs/interno/credenciais-demo.local.md (fora do git). Resetada em TODO
-// "Recriar", pra garantir que a credencial documentada sempre funcione
-// mesmo que alguém tenha mudado a senha testando.
+// `.env.local` (DEMO_LOGIN_*, fora do git). Só redefinida em
+// "Recriar" quando a senha documentada não funciona mais (ex.: alguém
+// trocou testando) — redefinir sempre derrubava a sessão aberta.
 function getDemoLoginPassword(): string {
   const password = Deno.env.get('DEMO_LOGIN_PASSWORD')
   if (!password) throw new Error('Secret DEMO_LOGIN_PASSWORD não configurado nesta Edge Function')
@@ -1549,7 +1549,7 @@ async function handleRecreate(req: Request) {
   }
 
   // Fase 50.E — login do Portal do Cliente pros 2 clientes demo (senha
-  // fixa documentada fora do git, ver docs/interno/credenciais-demo.local.md).
+  // fixa documentada fora do git, ver `.env.local` (DEMO_LOGIN_*)).
   try {
     await ensureDemoClientUser(supabase, clinicaSorrisoId, 'demo@clinicasorriso.com.br', 'Fernanda Lima')
     if (lojaAuroraId) await ensureDemoClientUser(supabase, lojaAuroraId, 'demo@lojaaurora.com', 'Rafael Costa')

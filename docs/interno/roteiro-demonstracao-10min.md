@@ -18,7 +18,7 @@
       Recomendado: **não abrir essa aba** durante a demo.
 - [ ] 2 logins prontos (2 navegadores/perfis, ou 1 login + logout no
       meio): sua conta de gestor/admin pro Portal Gestor; `demo@clinicasorriso.com.br`
-      pro Portal Cliente (senha em `docs/interno/credenciais-demo.local.md`,
+      pro Portal Cliente (senha em `.env.local` (DEMO_LOGIN_*),
       local, fora do git).
 - [ ] Se o prospect for e-commerce/varejo (vendas diretas, não geração de
       leads), considere usar a **Loja Aurora** em vez da Clínica Sorriso —
