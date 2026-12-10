@@ -98,3 +98,6 @@
 - [ ] **"Sessão inválida" resolvido (10/12)**: com a Clínica Sorriso logada numa aba, "Recriar dados de demonstração" em outra e mandar uma pergunta à Cassie — deve responder normalmente (sem "Sessão inválida").
 - [ ] **Selo de demonstração**: no Dashboard da Clínica Sorriso aparece "Demonstração · dados fictícios" ao lado do título; num cliente real, não aparece.
 - [ ] **Análise de concorrentes (ajustes 10/12)**: mês de referência pelo seletor do app; "Apagar rascunho"; "Melhor concorrente do mês" sem concorrente mostra o aviso.
+
+## 67. Revisão de atendimento
+- [ ] **Página e ciclo (Partes 1 e 2)**: em "Revisão de atendimento", o seletor mostra só Escala/Dominação; escolher o segmento da Clínica Sorriso; "Novo ciclo" e copiar a mensagem; cadastrar 3 conversas com print (imagem qualquer, sem dado pessoal) usando "Salvar e próxima"; conferir o Resumo (top 5 e funil do mês igual ao Dashboard). Apagar o ciclo no fim.

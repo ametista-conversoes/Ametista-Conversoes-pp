@@ -35,6 +35,7 @@ interface LeadTotals {
   leads: number
   saleLeads: number
   qualifiedLeads: number
+  scheduledLeads: number
 }
 
 export interface MonthMetricsResult {
@@ -80,7 +81,7 @@ async function fetchLeads(clientIds: string[], p: Period): Promise<Map<string, L
   if (error) throw error
   const out = new Map<string, LeadTotals>()
   for (const r of (data ?? []) as Array<Record<string, unknown>>) {
-    out.set(r.client_id as string, { leads: num(r.leads), saleLeads: num(r.sale_leads), qualifiedLeads: num(r.qualified_leads) })
+    out.set(r.client_id as string, { leads: num(r.leads), saleLeads: num(r.sale_leads), qualifiedLeads: num(r.qualified_leads), scheduledLeads: num(r.scheduled_leads) })
   }
   return out
 }
@@ -140,6 +141,7 @@ export async function fetchClientMonthMetrics(clientId: string, anyDayOfMonth: s
         ads: sumCampaigns(camps),
         leads: leads?.leads ?? 0,
         saleLeads: leads?.saleLeads ?? 0,
+        scheduledLeads: leads?.scheduledLeads ?? 0,
         reportedSales: reported == null ? null : Number(reported),
         averageTicket: profile.average_ticket,
         plan: profile.plan,

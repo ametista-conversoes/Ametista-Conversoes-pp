@@ -5,12 +5,15 @@
 //   POST .../metrics/refresh   {}  — de hora em hora: valor atual das metas
 //                                    automáticas + cache do Health Score
 //   POST .../metrics/daily     {}  — 1x por dia, depois do snapshot executivo:
-//                                    MRR e budget gerenciado do dia
+//                                    MRR e budget gerenciado do dia; ciclos da
+//                                    Revisão de atendimento (medição e prints
+//                                    apagados 90 dias após encerrar)
 //
 // Publicar com --no-verify-jwt (não há usuário logado: só o segredo).
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { timingSafeEqual } from 'node:crypto'
 import { captureExecutiveMoney, checkMetricAlerts, refreshClientCaches } from '../_shared/metrics-jobs.ts'
+import { runServiceReviewJobs } from '../_shared/service-review-jobs.ts'
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -56,7 +59,9 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: true, ...caches, alerts: alerts.created })
     }
     if (url.pathname.endsWith('/daily')) {
-      return jsonResponse({ ok: true, ...(await captureExecutiveMoney(db)) })
+      const money = await captureExecutiveMoney(db)
+      const serviceReview = await runServiceReviewJobs(db)
+      return jsonResponse({ ok: true, ...money, serviceReview })
     }
     return jsonResponse({ error: 'Rota não encontrada' }, 404)
   } catch (error) {

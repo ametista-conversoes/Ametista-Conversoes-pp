@@ -40,6 +40,7 @@ import ManagerFiles from '@/pages/admin/ManagerFiles'
 import ManagerMeetings from '@/pages/admin/ManagerMeetings'
 import SmartGoals from '@/pages/admin/SmartGoals'
 import CompetitorAnalysis from '@/pages/admin/CompetitorAnalysis'
+import ServiceReview from '@/pages/admin/ServiceReview'
 import Timeline from '@/pages/admin/Timeline'
 import Workflows from '@/pages/admin/Workflows'
 
@@ -73,6 +74,7 @@ const managerPagesReady: Record<string, ComponentType> = {
   '/assets': Assets,
   '/audiences': AudienceInsights,
   '/competitors': CompetitorAnalysis,
+  '/service-review': ServiceReview,
   '/smart-goals': SmartGoals,
   '/activities': Activities,
   '/client-comments': ClientComments,

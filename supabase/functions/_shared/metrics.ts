@@ -173,6 +173,8 @@ export interface MetricInputs {
   leads: number
   /** Leads distintos do período com status Venda. */
   saleLeads: number
+  /** Leads distintos do período com status Agendado (funil da Revisão de atendimento). */
+  scheduledLeads?: number
   /** "Vendas do mês" informadas (só faz sentido em período de mês inteiro). */
   reportedSales: number | null
   averageTicket: number | null
@@ -206,6 +208,13 @@ export interface Metrics {
   costPerConversion: number | null
   /** Vendas ÷ leads (%). */
   leadToSale: number | null
+  /** Leads com status Agendado. */
+  scheduled: number
+  /** Agendados ÷ leads (%). */
+  leadToScheduled: number | null
+  /** Vendas ÷ agendados (%). Como "agendado" é só o status Agendado (quem
+   * virou venda sai dele), pode passar de 100%. */
+  scheduledToSale: number | null
   revenue: number | null
   revenueEstimated: boolean
   roas: number | null
@@ -307,6 +316,9 @@ export function computeMetrics(i: MetricInputs): Metrics {
     cpa: ratio(ads.spend, sales),
     costPerConversion: ratio(ads.spend, ads.conversions),
     leadToSale: percent(sales, i.leads),
+    scheduled: i.scheduledLeads ?? 0,
+    leadToScheduled: percent(i.scheduledLeads ?? 0, i.leads),
+    scheduledToSale: percent(sales, i.scheduledLeads ?? 0),
     revenue,
     revenueEstimated: estimated,
     roas: ratio(revenue, ads.spend),

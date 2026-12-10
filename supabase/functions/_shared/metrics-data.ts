@@ -71,6 +71,7 @@ export interface LeadTotals {
   leads: number
   saleLeads: number
   qualifiedLeads: number
+  scheduledLeads: number
 }
 
 export async function fetchLeadTotals(db: Db, clientIds: string[], start: string, end: string): Promise<Map<string, LeadTotals>> {
@@ -79,7 +80,7 @@ export async function fetchLeadTotals(db: Db, clientIds: string[], start: string
   return new Map(
     ((data ?? []) as Array<Record<string, unknown>>).map((r) => [
       r.client_id as string,
-      { leads: num(r.leads), saleLeads: num(r.sale_leads), qualifiedLeads: num(r.qualified_leads) },
+      { leads: num(r.leads), saleLeads: num(r.sale_leads), qualifiedLeads: num(r.qualified_leads), scheduledLeads: num(r.scheduled_leads) },
     ]),
   )
 }
@@ -141,6 +142,7 @@ export async function fetchMonthsForClients(
           ads: sumCampaigns(camps.get(id) ?? []),
           leads: lead?.leads ?? 0,
           saleLeads: lead?.saleLeads ?? 0,
+          scheduledLeads: lead?.scheduledLeads ?? 0,
           reportedSales: reported == null ? null : Number(reported),
           averageTicket: profile?.average_ticket ?? null,
           plan: profile?.plan ?? null,
