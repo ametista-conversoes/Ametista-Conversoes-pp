@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCircle2, Coins, DollarSign, Gauge, ShoppingCart, Target, TrendingUp, Users } from 'lucide-react'
+import { CheckCircle2, Coins, FlaskConical, DollarSign, Gauge, ShoppingCart, Target, TrendingUp, Users } from 'lucide-react'
 import { AssignedTasksCard } from '@/components/dashboard/AssignedTasksCard'
 import { EmergencyPauseButton } from '@/components/dashboard/EmergencyPauseButton'
 import { FinancialSummaryCard } from '@/components/dashboard/FinancialSummaryCard'
@@ -72,7 +72,14 @@ export default function Dashboard() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-sm text-muted-foreground">Portal Cliente</p>
-          <h1 className="text-2xl font-semibold text-foreground">Dashboard</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold text-foreground">Dashboard</h1>
+            {client?.is_demo && (
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-300" data-testid="demo-stamp">
+                <FlaskConical className="h-3.5 w-3.5" /> Demonstração · dados fictícios
+              </span>
+            )}
+          </div>
           <p className="text-sm text-muted-foreground" data-metric="period">
             Período: {periodLabel(current.period)}
           </p>

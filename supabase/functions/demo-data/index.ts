@@ -187,11 +187,18 @@ async function ensureDemoClientUser(
       .update({ client_id: clientId, role: 'cliente', full_name: fullName })
       .eq('id', existingProfile.id)
     if (updateError) throw updateError
-    const { error: pwError } = await supabase.auth.admin.updateUserById(existingProfile.id, {
-      password,
-      email_confirm: true,
-    })
-    if (pwError) throw pwError
+    // Só redefine a senha se a documentada não funcionar mais: redefinir
+    // derruba a sessão aberta da conta demo (a Cassie dava "Sessão
+    // inválida" depois de cada "Recriar").
+    const probe = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_ANON_KEY') ?? '', { auth: { persistSession: false } })
+    const { error: signInError } = await probe.auth.signInWithPassword({ email, password })
+    if (signInError) {
+      const { error: pwError } = await supabase.auth.admin.updateUserById(existingProfile.id, {
+        password,
+        email_confirm: true,
+      })
+      if (pwError) throw pwError
+    }
     return
   }
 

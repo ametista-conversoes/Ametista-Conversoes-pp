@@ -95,4 +95,6 @@
 - [ ] **Campo "Receita" do projeto**: abrir um projeto e editar a Receita — continua funcionando depois da limpeza do banco (migration-116).
 - [ ] **Mensalidade negociada no portal do cliente**: logado como Studio Prisma, Configurações → mensalidade mostra R$ 1.800.
 - [ ] **Depois da atualização de dependências (`npm audit fix` + dompurify 3.5.0)**: baixar um PDF de relatório e navegar pelas páginas principais (rotas do react-router atualizado).
-- [ ] **Decidir sobre a função `cassie` minúscula** (idêntica à `CASSIE`): dar ok para apagar.
+- [ ] **"Sessão inválida" resolvido (10/12)**: com a Clínica Sorriso logada numa aba, "Recriar dados de demonstração" em outra e mandar uma pergunta à Cassie — deve responder normalmente (sem "Sessão inválida").
+- [ ] **Selo de demonstração**: no Dashboard da Clínica Sorriso aparece "Demonstração · dados fictícios" ao lado do título; num cliente real, não aparece.
+- [ ] **Análise de concorrentes (ajustes 10/12)**: mês de referência pelo seletor do app; "Apagar rascunho"; "Melhor concorrente do mês" sem concorrente mostra o aviso.

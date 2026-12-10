@@ -124,7 +124,12 @@ test('Parte 2: "Copiar do mês anterior" e valores automáticos do cliente', asy
     await loginAs(page, 'admin')
     await page.goto(`/competitors?cliente=${clientId}`)
     await expect(page.getByRole('button', { name: /novembro de 2019/ })).toBeVisible()
-    await page.getByLabel('Mês de referência').fill('2019-12')
+    // Seletor de mês do app (sem digitar): volta até 2019 e escolhe Dez.
+    await page.getByRole('button', { name: /de \d{4}$/ }).click()
+    const pop = page.locator('[data-radix-popper-content-wrapper]')
+    for (let y = new Date().getFullYear(); y > 2019; y--) await pop.getByRole('button').first().click()
+    await expect(pop.getByText('2019')).toBeVisible()
+    await pop.getByRole('button', { name: 'Dez' }).click()
     await expect(page.getByRole('checkbox', { name: 'Copiar do mês anterior' })).toBeChecked()
     await page.getByRole('button', { name: 'Nova análise do mês' }).click()
     await expect(page.getByRole('heading', { name: 'dezembro de 2019' })).toBeVisible()
@@ -289,5 +294,26 @@ test('Parte 5: Lembretes do gestor nas Configurações (dia do mês)', async ({ 
     await expect.poll(async () => (await admin.from('manager_reminder_settings').select('day_of_month').eq('kind', 'competitor_analysis').single()).data?.day_of_month).toBe(15)
   } finally {
     await admin.from('manager_reminder_settings').update(before!).eq('kind', 'competitor_analysis')
+  }
+})
+
+test('apagar rascunho e aviso sem concorrente cadastrado', async ({ page }) => {
+  const admin = await getAuthenticatedClient('admin')
+  const { data: client } = await admin.from('clients').select('id').eq('name', DEMO_NAME).single()
+  const clientId = client!.id as string
+  const { data: own } = await admin.from('competitors').select('id').eq('client_id', clientId)
+  test.skip((own ?? []).length > 0, 'cliente demo já tem concorrentes cadastrados')
+  const { data: an } = await admin.from('competitor_analyses').insert({ client_id: clientId, reference_month: '2019-10-01' }).select('id').single()
+  try {
+    await loginAs(page, 'admin')
+    await page.goto(`/competitors?cliente=${clientId}&mes=${an!.id}`)
+    await page.getByRole('combobox', { name: 'Melhor concorrente do mês' }).click()
+    await expect(page.getByText('Nenhum concorrente cadastrado. Cadastre um na aba "Concorrentes".')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Apagar rascunho' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Apagar' }).click()
+    await expect.poll(async () => (await admin.from('competitor_analyses').select('id').eq('id', an!.id)).data?.length).toBe(0)
+  } finally {
+    await admin.from('competitor_analyses').delete().eq('id', an!.id)
   }
 })

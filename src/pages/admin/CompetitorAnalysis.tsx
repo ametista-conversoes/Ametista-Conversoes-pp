@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Info, Plus } from 'lucide-react'
+import { Info, Plus, Trash2 } from 'lucide-react'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { MonthYearPicker } from '@/components/reports/MonthYearPicker'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CompetitorList } from '@/components/competitors/CompetitorList'
@@ -16,6 +17,7 @@ import {
   useCompetitorAnalyses,
   useCompetitors,
   useCreateAnalysis,
+  useDeleteAnalysis,
   useDominacaoClients,
 } from '@/hooks/useCompetitorAnalysis'
 import { monthName, monthStart, todayIso } from '@/lib/metrics'
@@ -87,6 +89,8 @@ function ClientCompetitorArea({ clientId, clientName, isDemo }: { clientId: stri
   const { data: competitors } = useCompetitors(clientId)
   const { data: analyses } = useCompetitorAnalyses(clientId)
   const create = useCreateAnalysis()
+  const remove = useDeleteAnalysis()
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [newMonth, setNewMonth] = useState(todayIso().slice(0, 7))
   const [copyPrev, setCopyPrev] = useState(true)
 
@@ -149,8 +153,12 @@ function ClientCompetitorArea({ clientId, clientName, isDemo }: { clientId: stri
               </div>
               <div className="flex flex-wrap items-end gap-3 border-t border-[#1A2540] pt-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="new-analysis-month">Mês de referência</Label>
-                  <Input id="new-analysis-month" type="month" value={newMonth} onChange={(e) => setNewMonth(e.target.value)} className="w-44" />
+                  <Label>Mês de referência</Label>
+                  <MonthYearPicker
+                    year={Number(newMonth.slice(0, 4))}
+                    month={Number(newMonth.slice(5, 7))}
+                    onChange={(y, m) => setNewMonth(`${y}-${String(m).padStart(2, '0')}`)}
+                  />
                 </div>
                 {prevOfNew && (
                   <label className="flex items-center gap-2 pb-2 text-sm">
@@ -170,7 +178,39 @@ function ClientCompetitorArea({ clientId, clientName, isDemo }: { clientId: stri
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-semibold text-foreground">{monthName(selected.reference_month)}</h2>
                 <Badge className={statusStyle[selected.status]}>{selected.status === 'publicada' ? 'Publicada' : 'Rascunho'}</Badge>
+                {selected.status === 'rascunho' && (
+                  <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground hover:text-destructive" onClick={() => setConfirmDelete(true)}>
+                    <Trash2 className="mr-1 h-4 w-4" /> Apagar rascunho
+                  </Button>
+                )}
               </div>
+              <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Apagar o rascunho de {monthName(selected.reference_month)}?</DialogTitle>
+                    <DialogDescription>Os dados do mês, os prints e a conclusão deste rascunho são apagados e não dá para desfazer. Os concorrentes cadastrados continuam.</DialogDescription>
+                  </DialogHeader>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setConfirmDelete(false)}>
+                      Cancelar
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      disabled={remove.isPending}
+                      onClick={async () => {
+                        await remove.mutateAsync(selected)
+                        setConfirmDelete(false)
+                        setParams((p) => {
+                          p.delete('mes')
+                          return p
+                        })
+                      }}
+                    >
+                      Apagar
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
               <MonthAnalysisPanel
                 key={selected.id}
                 analysis={selected}

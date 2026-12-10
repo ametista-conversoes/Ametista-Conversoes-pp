@@ -386,3 +386,26 @@ export function usePublishAnalysis() {
     onError: (e: Error) => toast.error(e.message || 'Não foi possível publicar.'),
   })
 }
+
+/** Apaga um rascunho de análise mensal (com os dados do mês e os prints,
+ * inclusive os arquivos no storage). Publicada não apaga: volte para
+ * rascunho antes. */
+export function useDeleteAnalysis() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (analysis: CompetitorAnalysisRecord) => {
+      if (analysis.status !== 'rascunho') throw new Error('Só rascunhos podem ser apagados.')
+      const { data: prints, error: pErr } = await supabase.from('competitor_prints').select('storage_path').eq('analysis_id', analysis.id)
+      if (pErr) throw pErr
+      const paths = ((prints ?? []) as Array<{ storage_path: string }>).map((p) => p.storage_path)
+      if (paths.length) await supabase.storage.from(PRINTS_BUCKET).remove(paths)
+      const { error } = await supabase.from('competitor_analyses').delete().eq('id', analysis.id).eq('status', 'rascunho')
+      if (error) throw error
+    },
+    onSuccess: (_d, a) => {
+      qc.invalidateQueries({ queryKey: ['competitor-analyses', a.client_id] })
+      toast.success('Rascunho apagado.')
+    },
+    onError: (e: Error) => toast.error(e.message || 'Não foi possível apagar o rascunho.'),
+  })
+}

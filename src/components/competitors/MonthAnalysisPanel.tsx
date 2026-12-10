@@ -72,6 +72,9 @@ export function MonthAnalysisPanel({ analysis, competitors, previous, clientName
               <SelectValue placeholder="Escolha o concorrente" />
             </SelectTrigger>
             <SelectContent>
+              {inMonth.length === 0 && (
+                <p className="px-3 py-2 text-sm text-muted-foreground">Nenhum concorrente cadastrado. Cadastre um na aba "Concorrentes".</p>
+              )}
               {inMonth.map((c) => (
                 <SelectItem key={c.id} value={c.id}>
                   {c.name}
