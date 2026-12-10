@@ -300,3 +300,22 @@ test('Parte 5: antes × depois quando o mês de medição fecha', async ({ page 
     await admin.from('service_review_cycles').delete().eq('id', cycle!.id)
   }
 })
+
+test('Parte 6: lembrete da revisão de atendimento nas Configurações', async ({ page }) => {
+  const admin = await getAuthenticatedClient('admin')
+  const { data: before } = await admin.from('manager_reminder_settings').select('enabled, day_of_month, second_day_of_month, frequency').eq('kind', 'service_review').single()
+  expect(before).toMatchObject({ day_of_month: 20, second_day_of_month: 25, frequency: 'mensal' })
+  try {
+    await loginAs(page, 'admin')
+    await page.goto('/settings')
+    await page.getByRole('tab', { name: 'Agência' }).click()
+    await page.getByRole('combobox', { name: 'Frequência do lembrete de revisão de atendimento' }).click()
+    await page.getByRole('option', { name: 'Só no 1º mês do cliente' }).click()
+    await expect.poll(async () => (await admin.from('manager_reminder_settings').select('frequency').eq('kind', 'service_review').single()).data?.frequency).toBe('primeiro_mes')
+    await page.getByRole('combobox', { name: 'Dia de revisar o roteiro' }).click()
+    await page.getByRole('option', { name: '26', exact: true }).click()
+    await expect.poll(async () => (await admin.from('manager_reminder_settings').select('second_day_of_month').eq('kind', 'service_review').single()).data?.second_day_of_month).toBe(26)
+  } finally {
+    await admin.from('manager_reminder_settings').update(before!).eq('kind', 'service_review')
+  }
+})

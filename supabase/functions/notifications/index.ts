@@ -312,6 +312,20 @@ async function dispatchServiceScriptPublished(supabase: SupabaseClient, cycleId:
   })
 }
 
+/** Fase 67 — lembrete da Revisão de atendimento: dia de pedir as conversas
+ * ou de revisar o roteiro (Configurações → Lembretes do gestor). */
+async function dispatchServiceReviewReminder(supabase: SupabaseClient, clientId: string, step: string) {
+  const { data: client } = await supabase.from('clients').select('id, name, is_demo').eq('id', clientId).maybeSingle()
+  if (!client || client.is_demo) return
+  const adminGestorIds = await getAdminGestorUserIds(supabase)
+  await sendPushToUsers(supabase, adminGestorIds, {
+    title: step === 'pedir' ? 'Revisão de atendimento: pedir as conversas' : 'Revisão de atendimento: revisar o roteiro',
+    body: step === 'pedir' ? `${client.name}: peça os prints de 20 a 30 conversas do mês` : `${client.name}: hora de classificar as conversas e montar o Roteiro v2`,
+    url: `/service-review?cliente=${client.id}`,
+    tag: `service-review-${step}-${client.id}`,
+  })
+}
+
 /** Fase 66 — lembrete mensal da Análise de concorrentes (dia configurado em
  * Configurações → Lembretes do gestor), um por cliente Dominação ativo. */
 async function dispatchCompetitorAnalysisReminder(supabase: SupabaseClient, clientId: string) {
@@ -399,6 +413,7 @@ async function handleTick(req: Request) {
   ])
   const competitorReminders = await supabase.rpc('detect_new_competitor_analysis_reminders')
   const scriptsPublished = await supabase.rpc('detect_new_service_scripts_published')
+  const reviewReminders = await supabase.rpc('detect_new_service_review_reminders')
 
   const errors = [
     atRisk.error,
@@ -411,6 +426,7 @@ async function handleTick(req: Request) {
     analysisOverdue.error,
     competitorReminders.error,
     scriptsPublished.error,
+    reviewReminders.error,
   ].filter(Boolean)
   if (errors.length > 0) {
     await logServerError('notifications', 'handleTick: rodar detect_new_*', errors)
@@ -433,8 +449,10 @@ async function handleTick(req: Request) {
   for (const item of dispatched) {
     await dispatchByKindAndId(supabase, item.kind, item.id)
   }
+  const reminders = (reviewReminders.data ?? []) as Array<{ client_id: string; step: string }>
+  for (const r of reminders) await dispatchServiceReviewReminder(supabase, r.client_id, r.step)
 
-  return jsonResponse({ ok: true, dispatched: dispatched.length })
+  return jsonResponse({ ok: true, dispatched: dispatched.length + reminders.length })
 }
 
 Deno.serve(async (req) => {
