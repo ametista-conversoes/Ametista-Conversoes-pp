@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -28,6 +28,7 @@ import {
   FINAL_LABEL_TEXT,
   LOSS_POINT_LABEL,
   nextManualStatus,
+  previousManualStatus,
 } from '../../../supabase/functions/_shared/service-review.ts'
 
 const card = 'rounded-xl border border-[#1A2540] bg-[#131C31] p-5 hover:border-purple-600/30 md:p-6'
@@ -51,6 +52,7 @@ export function CyclePanel({ cycle, client }: { cycle: CycleRecord; client: Revi
   const [editor, setEditor] = useState<{ startId: string | null } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const next = nextManualStatus(cycle.status)
+  const prev = previousManualStatus(cycle.status)
   const locked = cycle.status === 'encerrado'
   const stepIndex = CYCLE_STATUSES.indexOf(cycle.status)
 
@@ -62,6 +64,11 @@ export function CyclePanel({ cycle, client }: { cycle: CycleRecord; client: Revi
           {CYCLE_STATUS_LABEL[cycle.status]}
         </Badge>
         <div className="ml-auto flex gap-2">
+          {prev && (
+            <Button size="sm" variant="outline" onClick={() => update.mutate({ id: cycle.id, client_id: cycle.client_id, status: prev })}>
+              <ArrowLeft className="mr-1 h-4 w-4" /> Voltar para {CYCLE_STATUS_LABEL[prev].toLowerCase()}
+            </Button>
+          )}
           {next && (
             <Button size="sm" onClick={() => update.mutate({ id: cycle.id, client_id: cycle.client_id, status: next })}>
               {CYCLE_STATUS_LABEL[next]} <ArrowRight className="ml-1 h-4 w-4" />

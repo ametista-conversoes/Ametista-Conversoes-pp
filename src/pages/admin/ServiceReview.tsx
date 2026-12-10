@@ -78,7 +78,15 @@ function ClientArea({ client }: { client: ReviewClient }) {
   const [messageOpen, setMessageOpen] = useState(false)
 
   const selectedId = params.get('ciclo')
-  const selected = useMemo(() => cycles?.find((c) => c.id === selectedId) ?? cycles?.[0] ?? null, [cycles, selectedId])
+  // Sem mês escolhido: o mais recente que não é futuro (antes abria o mês
+  // mais novo, mesmo um rascunho vazio de um mês que ainda não chegou).
+  const selected = useMemo(() => {
+    const list = cycles ?? []
+    const found = list.find((x) => x.id === selectedId)
+    if (found) return found
+    const current = todayIso().slice(0, 7) + '-01'
+    return list.find((x) => x.reference_month <= current) ?? list[0] ?? null
+  }, [cycles, selectedId])
   const newMonthIso = `${newMonth}-01`
   const exists = cycles?.some((c) => c.reference_month === newMonthIso)
   const message = requestPrintsMessage(client.name.replace(/\s*\(demo\)\s*$/i, ''))

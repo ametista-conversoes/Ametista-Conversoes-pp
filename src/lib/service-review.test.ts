@@ -6,6 +6,7 @@ import {
   canGenerateRoteiro,
   lossSummary,
   nextManualStatus,
+  previousManualStatus,
   parseGeneratedResponses,
   requestPrintsMessage,
   stripPersonalData,
@@ -44,6 +45,10 @@ describe('Revisão de atendimento — resumo do ciclo', () => {
     expect(nextManualStatus('classificando')).toBe('respostas_em_revisao')
     expect(nextManualStatus('respostas_em_revisao')).toBeNull()
     expect(nextManualStatus('roteiro_publicado')).toBeNull()
+    expect(previousManualStatus('classificando')).toBe('coletando')
+    expect(previousManualStatus('respostas_em_revisao')).toBe('classificando')
+    expect(previousManualStatus('coletando')).toBeNull()
+    expect(previousManualStatus('roteiro_publicado')).toBeNull()
   })
 
   it('texto pedindo os prints usa o nome do cliente', () => {

@@ -95,7 +95,15 @@ function ClientCompetitorArea({ clientId, clientName, isDemo }: { clientId: stri
   const [copyPrev, setCopyPrev] = useState(true)
 
   const selectedId = params.get('mes')
-  const selected = useMemo(() => analyses?.find((a) => a.id === selectedId) ?? analyses?.[0] ?? null, [analyses, selectedId])
+  // Sem mês escolhido: o mais recente que não é futuro (antes abria o mês
+  // mais novo, mesmo um rascunho vazio de um mês que ainda não chegou).
+  const selected = useMemo(() => {
+    const list = analyses ?? []
+    const found = list.find((x) => x.id === selectedId)
+    if (found) return found
+    const current = todayIso().slice(0, 7) + '-01'
+    return list.find((x) => x.reference_month <= current) ?? list[0] ?? null
+  }, [analyses, selectedId])
   const newMonthIso = `${newMonth}-01`
   const exists = analyses?.some((a) => a.reference_month === newMonthIso)
   const prevOfNew = analyses?.find((a) => a.reference_month === previousMonth(newMonthIso)) ?? null

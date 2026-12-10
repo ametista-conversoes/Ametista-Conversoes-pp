@@ -23,6 +23,14 @@ export function nextManualStatus(s: CycleStatus): CycleStatus | null {
   return null
 }
 
+/** Volta manual de etapa (antes de publicar o roteiro; depois de publicado,
+ * o cliente já recebeu — não volta). */
+export function previousManualStatus(s: CycleStatus): CycleStatus | null {
+  if (s === 'classificando') return 'coletando'
+  if (s === 'respostas_em_revisao') return 'classificando'
+  return null
+}
+
 export const LOSS_POINTS = ['sem_resposta', 'so_preco', 'preco_alto', 'horario_distancia', 'nao_qualificado', 'faltou', 'sumiu_meio', 'outro'] as const
 export type LossPoint = (typeof LOSS_POINTS)[number]
 

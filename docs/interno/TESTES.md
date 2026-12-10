@@ -105,3 +105,5 @@
 - [ ] **Roteiro v2 (Parte 4)**: aprovar 2 respostas, revisar processo e meta, "Gerar Roteiro v2 (PDF)" e ver se cabe em 1 página; "Publicar para o cliente"; no login do cliente, ver o PDF em Arquivos e a seção em Relatórios → Análises (depois de publicar a Análise do Gestor); copiar a mensagem para o cliente. Com cliente real, conferir que chega a notificação push.
 - [ ] **Antes × depois (Parte 5)**: no mês seguinte ao da publicação, conferir que o ciclo passou a "Medindo resultado" e, quando o mês fechar, a tabela antes × depois e o status "Encerrado".
 - [ ] **Lembrete da revisão (Parte 6)**: em Configurações → Agência → "Lembretes do gestor", pôr "Pedir as conversas" no dia de hoje com push ativado e conferir o aviso (1 por cliente Escala/Dominação ativo, sem repetir) e a pendência em Atividades. Voltar para o dia 20 depois.
+- [ ] **Ciclo de exemplo (11/12)**: Clínica Sorriso → dezembro/2026 já tem 3 conversas com print fictício; abrir o cadastro rápido, testar "Voltar para coletando" e "Gerar respostas".
+- [ ] **Salvamento automático (concorrentes)**: digitar um campo, esperar "Salvo automaticamente", recarregar a página e conferir que o valor ficou.

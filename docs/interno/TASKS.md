@@ -1063,3 +1063,8 @@ Decisões do usuário (10/12): menu próprio no Portal do Gestor, como a Anális
 - [ ] Aviso semanal da Auditora (plano apresentado em 04/12): faltam as 3 respostas (aviso ao cliente só no Dominação? segunda 08:00 de Brasília? ajustar o texto?).
 - [ ] Ajustes no texto da proposta comercial sugeridos antes: aguardando aprovação.
 - [ ] `vite-plugin-pwa` versão maior (resolve as 4 vulnerabilidades moderadas restantes, só de build) — tarefa separada.
+
+## Ajustes depois do teste do usuário (11/12)
+- [x] **"Dados sumiram" na Análise de concorrentes** — não sumiram: estavam na análise de julho/2026 do Studio Prisma (cliente + "Clinica silva", publicada). A página abria sempre o mês mais novo — um rascunho vazio de agosto/2027 criado pelo campo de mês digitado. Agora abre o mês mais recente que não é futuro (também na Revisão de atendimento). E os 13 campos salvam sozinhos 1 s depois de cada mudança ("Salvo automaticamente às hh:mm"), com aviso do navegador se sair com algo não salvo — antes, sair sem clicar "Salvar" perdia o que foi digitado (provável caso do rascunho de dezembro da Clínica Sorriso, que está sem dados).
+- [x] **Revisão de atendimento: voltar etapa** — "Voltar para coletando/classificando" antes de publicar o roteiro (depois de publicado, não volta: o cliente já recebeu).
+- [x] **Ciclo de exemplo na Clínica Sorriso (demo)**: dezembro/2026, status Classificando, 3 conversas fictícias com print de WhatsApp gerado (nome e número tarjados, legenda "Exemplo fictício"): só preço, sem resposta e faltou; segmento odontologia. Não é recriado por "Recriar dados de demonstração".

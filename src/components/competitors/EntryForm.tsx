@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -45,11 +45,42 @@ export function EntryForm({ analysisId, competitorId, initial, auto = {}, autoNo
   const save = useSaveEntry()
   const [values, setValues] = useState<EntryValues>(initial)
   const [dirty, setDirty] = useState(false)
+  const [savedAt, setSavedAt] = useState<Date | null>(null)
+  const version = useRef(0)
   const isClient = competitorId == null
   const set = <K extends keyof EntryValues>(k: K, v: EntryValues[K]) => {
     setValues((s) => ({ ...s, [k]: v }))
+    version.current++
     setDirty(true)
   }
+
+  // Salva sozinho 1 s depois da última mudança (antes, quem saía da tela sem
+  // clicar "Salvar" perdia o que tinha digitado).
+  useEffect(() => {
+    if (!dirty || readOnly) return
+    const v = version.current
+    const t = setTimeout(async () => {
+      try {
+        await save.mutateAsync({ analysisId, competitorId, values })
+        if (version.current === v) {
+          setDirty(false)
+          setSavedAt(new Date())
+        }
+      } catch {
+        // erro já avisado pelo hook; continua "não salvo"
+      }
+    }, 1000)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [values, dirty])
+
+  // Aviso do navegador se tentar sair com algo ainda não salvo.
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
 
   const isAuto = (k: keyof EntryValues) => isClient && k in auto
   const shown = <K extends keyof EntryValues>(k: K): EntryValues[K] => (isAuto(k) ? (auto[k] as EntryValues[K]) : values[k])
@@ -154,16 +185,23 @@ export function EntryForm({ analysisId, competitorId, initial, auto = {}, autoNo
         </div>
       ))}
       {!readOnly && (
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-3">
+          <span className="text-xs text-muted-foreground" aria-live="polite" data-testid="entry-save-status">
+            {save.isPending ? 'Salvando...' : dirty ? 'Alterações ainda não salvas' : savedAt ? `Salvo automaticamente às ${savedAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}
+          </span>
           <Button
             size="sm"
             disabled={!dirty || save.isPending}
             onClick={async () => {
+              const v = version.current
               await save.mutateAsync({ analysisId, competitorId, values })
-              setDirty(false)
+              if (version.current === v) {
+                setDirty(false)
+                setSavedAt(new Date())
+              }
             }}
           >
-            {save.isPending ? 'Salvando...' : 'Salvar'}
+            Salvar agora
           </Button>
         </div>
       )}
