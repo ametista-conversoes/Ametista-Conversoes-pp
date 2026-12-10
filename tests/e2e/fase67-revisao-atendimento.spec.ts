@@ -130,7 +130,7 @@ test('LGPD: prints apagados 90 dias depois de encerrar, textos mantidos e regist
     await admin.from('service_review_prints').insert({ cycle_id: cycleId, conversation_id: conv!.id, storage_path: path })
 
     // Mesma rotina da função `metrics`/daily (aqui com a sessão de admin).
-    const r = await runServiceReviewJobs(admin as never)
+    const r = await runServiceReviewJobs(admin)
     expect(r.purgedPrints).toBeGreaterThanOrEqual(1)
 
     const { count } = await admin.from('service_review_prints').select('id', { count: 'exact', head: true }).eq('cycle_id', cycleId)

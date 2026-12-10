@@ -3,8 +3,12 @@
 //    medição, e "medindo resultado" → "encerrado" quando ele fecha;
 // 2. LGPD: apaga os prints 90 dias depois de o ciclo encerrar (pela API do
 //    Storage), guarda só os textos e registra no histórico.
-import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { addDays, addMonths, monthStart, todayIso } from './metrics.ts'
+
+// Tipo mínimo do cliente do Supabase (o arquivo também roda no front/testes,
+// que não resolvem o import `jsr:`).
+// deno-lint-ignore no-explicit-any
+type SupabaseClient = { from: (table: string) => any; storage: { from: (bucket: string) => any } }
 
 export const PRINT_RETENTION_DAYS = 90
 const BUCKET = 'service-review-prints'
