@@ -147,3 +147,57 @@ test('LGPD: prints apagados 90 dias depois de encerrar, textos mantidos e regist
     await admin.from('service_review_cycles').delete().eq('id', cycleId)
   }
 })
+
+test('Parte 3: entrada da C.A.S.S.I.E. sem imagem, telefone, e-mail nem observação; revisão manual', async ({ page }) => {
+  const { admin, clientId } = await demoClientId()
+  const { data: cycle } = await admin
+    .from('service_review_cycles')
+    .insert({ client_id: clientId, reference_month: '2019-09-01', status: 'classificando', current_quick_replies: '/oi Olá! ligue 11 3333-4444' })
+    .select('id')
+    .single()
+  const cycleId = cycle!.id as string
+  try {
+    const { data: conv } = await admin
+      .from('service_review_conversations')
+      .insert([
+        { cycle_id: cycleId, loss_point: 'so_preco', lead_question: 'Quanto custa? meu cel 11 98888-7777', clinic_answer: 'Depende', notes: 'OBS SECRETA E2E' },
+        { cycle_id: cycleId, loss_point: 'sem_resposta', lead_question: 'Oi, ana.e2e@gmail.com', notes: 'OUTRA OBS' },
+      ])
+      .select('id')
+    const path = `${clientId}/${cycleId}/${conv![0].id}-segredo.png`
+    await admin.from('service_review_prints').insert({ cycle_id: cycleId, conversation_id: conv![0].id, storage_path: path })
+
+    const token = (await admin.auth.getSession()).data.session!.access_token
+    const res = await fetch(`${process.env.VITE_SUPABASE_URL}/functions/v1/CASSIE/service-review-responses`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, apikey: process.env.VITE_SUPABASE_ANON_KEY!, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cycle_id: cycleId, dry_run: true }),
+    })
+    const body = (await res.json()) as { payload: string; points: string[]; error?: string }
+    expect(res.status, body.error).toBe(200)
+    expect(body.points).toEqual(['sem_resposta', 'so_preco']) // empate: ordem da lista fixa
+    expect(body.payload).toContain('Clínica: Clínica Sorriso')
+    expect(body.payload).toContain('lead: "Quanto custa? meu cel [telefone removido]"')
+    for (const secret of ['98888', '7777', 'ana.e2e@', '3333-4444', 'OBS SECRETA', 'OUTRA OBS', 'segredo.png', path, 'data:image', 'storage']) {
+      expect(body.payload, secret).not.toContain(secret)
+    }
+
+    // Revisão manual (resposta já gerada como rascunho): aprovar, editar, descartar.
+    await admin.from('service_review_responses').insert([
+      { cycle_id: cycleId, loss_point: 'so_preco', shortcut: '/preco', message: 'Oi, [nome]! Que bom…', why: 'acolhe' },
+      { cycle_id: cycleId, loss_point: 'so_preco', shortcut: '/preco2', message: 'Versão 2' },
+    ])
+    await loginAs(page, 'admin')
+    await page.goto(`/service-review?cliente=${clientId}&ciclo=${cycleId}`)
+    await page.getByRole('tab', { name: 'Respostas' }).click()
+    const group = page.getByTestId('responses-so_preco')
+    await group.getByRole('button', { name: 'Aprovar' }).first().click()
+    await group.getByRole('button', { name: 'Descartar' }).last().click()
+    await expect.poll(async () => (await admin.from('service_review_responses').select('shortcut, status').eq('cycle_id', cycleId).order('shortcut')).data).toEqual([
+      { shortcut: '/preco', status: 'aprovada' },
+      { shortcut: '/preco2', status: 'descartada' },
+    ])
+  } finally {
+    await admin.from('service_review_cycles').delete().eq('id', cycleId)
+  }
+})

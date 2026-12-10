@@ -99,3 +99,17 @@ export async function suggestCompetitorConclusion(analysisId: string): Promise<C
   if (!res.ok) throw new Error(body.error ?? 'Não foi possível gerar a sugestão.')
   return body.draft as Conclusion
 }
+
+/** "Gerar respostas" / "Gerar outra versão" da Revisão de atendimento (modo
+ * interno). O servidor monta a entrada sozinho (só texto, sem prints) e grava
+ * as respostas como rascunho. */
+export async function generateServiceReviewResponses(cycleId: string, lossPoint?: string): Promise<number> {
+  const res = await fetchWithSession(`${FUNCTIONS_BASE}/service-review-responses`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cycle_id: cycleId, loss_point: lossPoint }),
+  })
+  const body = await res.json()
+  if (!res.ok) throw new Error(body.error ?? 'Não foi possível gerar as respostas.')
+  return body.created as number
+}

@@ -74,6 +74,7 @@ import {
 import { goalCurrentValue, monthName, todayIso, addMonths } from '../_shared/metrics.ts'
 import { buildConclusionPayload, mergeClientValues, parseConclusionDraft, pickEntryValues, type EntryValues } from '../_shared/competitor-compare.ts'
 import { fetchClientAuto } from '../_shared/competitor-data.ts'
+import { LOSS_POINT_LABEL, LOSS_POINTS, PROCESS_POINTS, buildResponsesPayload, lossSummary, parseGeneratedResponses, type ConversationRow, type LossPoint, type Segment } from '../_shared/service-review.ts'
 import { fetchLast7, fetchMonthsForClients, type MonthResult } from '../_shared/metrics-data.ts'
 
 // Fase 64: o modelo de cada modo/uso vem da tabela `cassie_model_config`
@@ -525,7 +526,7 @@ async function buildModeContext(supabase: SupabaseClient, client: ClientContextR
   return sections.join('\n')
 }
 
-type ModelConfigKey = CassieMode | 'persuasive_copy' | 'analysis_draft' | 'eval_judge'
+type ModelConfigKey = CassieMode | 'persuasive_copy' | 'analysis_draft' | 'eval_judge' | 'revisao_atendimento'
 
 const MODEL_CONFIG_TTL_MS = 60_000
 let modelConfigCache: { at: number; rows: Map<string, ModelConfig> } | null = null
@@ -1135,6 +1136,140 @@ async function handleSuggestCompetitorConclusion(req: Request) {
 }
 
 // ---------------------------------------------------------------------------
+// Fase 67 — Revisão de atendimento: modo INTERNO (só gestor; fora do seletor
+// de modos e dos planos). Entrada só texto: resumo do ciclo, objeções dos 5
+// maiores pontos, segmento, nome da clínica e respostas rápidas atuais. A
+// tabela de prints nem é lida; observações não vão; e-mails/telefones são
+// removidos do texto (stripPersonalData).
+
+/** Monta a entrada do modo "Revisão de atendimento" de um ciclo. */
+export async function buildServiceReviewInput(supabase: SupabaseClient, cycleId: string, today: string = todayIso()) {
+  const { data: cycle } = await supabase
+    .from('service_review_cycles')
+    .select('id, client_id, reference_month, current_quick_replies')
+    .eq('id', cycleId)
+    .maybeSingle()
+  if (!cycle) return null
+  const [{ data: client }, { data: convs }] = await Promise.all([
+    supabase.from('clients').select('name, segment, allow_price_talk').eq('id', cycle.client_id).single(),
+    supabase.from('service_review_conversations').select('loss_point, loss_point_other, lead_question, clinic_answer, first_response_minutes').eq('cycle_id', cycle.id),
+  ])
+  const monthEnd = addMonths(cycle.reference_month, 1) > today ? today : addMonths(cycle.reference_month, 1)
+  const asOf = monthEnd === today ? today : new Date(Date.parse(`${monthEnd}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+  const months = await fetchMonthsForClients(supabase, [cycle.client_id], 1, asOf)
+  const m = months.get(cycle.client_id)?.[0]?.metrics ?? null
+  const rows = ((convs ?? []) as Array<Record<string, unknown>>).map((c) => ({
+    loss_point: (c.loss_point as LossPoint | null) ?? null,
+    loss_point_other: (c.loss_point_other as string | null) ?? null,
+    lead_question: (c.lead_question as string | null) ?? null,
+    clinic_answer: (c.clinic_answer as string | null) ?? null,
+    first_response_minutes: c.first_response_minutes == null ? null : Number(c.first_response_minutes),
+  })) as ConversationRow[]
+  const clinicName = String(client?.name ?? '').replace(/\s*\(demo\)\s*$/i, '')
+  return {
+    clientId: cycle.client_id as string,
+    allowPriceTalk: client?.allow_price_talk !== false,
+    top: lossSummary(rows).filter((x) => x.top).map((x) => x.point),
+    payload: buildResponsesPayload({
+      clinicName,
+      segment: (client?.segment as Segment | null) ?? null,
+      allowPriceTalk: client?.allow_price_talk !== false,
+      rows,
+      metrics: m ? { leads: m.leads, scheduled: m.scheduled, sales: m.sales, leadToScheduled: m.leadToScheduled, leadToSale: m.leadToSale } : null,
+      currentQuickReplies: (cycle.current_quick_replies as string | null) ?? null,
+    }),
+  }
+}
+
+function serviceReviewRules(allowPriceTalk: boolean, points: LossPoint[]) {
+  const processHint = points.filter((p) => PROCESS_POINTS.has(p)).map((p) => LOSS_POINT_LABEL[p])
+  return `Você é a Cassie no modo interno "Revisão de atendimento", ajudando o gestor da Ametista Conversões a reescrever as respostas rápidas de WhatsApp de uma clínica, a partir de onde as conversas com leads estão morrendo.
+Para CADA ponto de perda pedido, escreva uma resposta rápida pronta para colar no WhatsApp, com a fórmula: acolher → responder → próximo passo com 2 opções de horário.
+Regras fixas:
+- Frases curtas. Português do Brasil, tom cordial.
+- Nada de promessa de resultado.
+- Nunca pergunte nem cite saúde, doença, sintoma ou diagnóstico.
+- ${allowPriceTalk ? 'Pode citar preço, desconto ou "grátis" se ajudar, sem inventar valores (use [valor] quando precisar).' : 'NÃO cite preço, valor, desconto, parcelamento nem "grátis": direcione para a avaliação/consulta.'}
+- Sempre termine com uma pergunta de horário com 2 opções (use [dia/horário 1] e [dia/horário 2] se não souber a agenda).
+- Use [nome] onde o atendente deve pôr o nome do lead; nunca invente nomes, telefones ou endereços.
+- Aproveite o que funciona nas respostas rápidas atuais do cliente, quando houver.
+${processHint.length ? `- Para ${processHint.join(' e ')}, o problema não se resolve só com texto: preencha process_recommendation com a mudança de processo (ex.: quem responde em cada turno, alerta de lead novo, confirmação na véspera).` : ''}
+Responda SÓ com um objeto JSON válido (sem markdown), no formato:
+{"responses": [{"loss_point": "<código do ponto>", "shortcut": "/atalho-curto", "message": "texto pronto", "why": "1 linha explicando o porquê", "process_recommendation": "mudança de processo ou string vazia"}]}`
+}
+
+async function handleServiceReviewResponses(req: Request) {
+  const auth = await requireCassieCaller(req)
+  if (auth instanceof Response) return auth
+  if (auth.role !== 'admin' && auth.role !== 'gestor') return jsonResponse({ error: 'Só admin/gestor pode gerar as respostas.' }, 403)
+  const limited = await enforceRateLimit(auth.userId, [
+    { bucket: 'cassie_service_review_burst', windowSeconds: 300, maxHits: 10 },
+    { bucket: 'cassie_service_review_daily', windowSeconds: 86400, maxHits: 60 },
+  ])
+  if (limited) return limited
+
+  let body: { cycle_id?: string; loss_point?: string; dry_run?: boolean }
+  try {
+    body = await req.json()
+  } catch {
+    return jsonResponse({ error: 'Corpo inválido' }, 400)
+  }
+  if (!body.cycle_id) return jsonResponse({ error: 'cycle_id é obrigatório' }, 400)
+  const one = body.loss_point && (LOSS_POINTS as readonly string[]).includes(body.loss_point) ? (body.loss_point as LossPoint) : null
+
+  const supabase = getServiceClient()
+  const input = await buildServiceReviewInput(supabase, body.cycle_id)
+  if (!input) return jsonResponse({ error: 'Ciclo não encontrado' }, 404)
+  const points = one ? [one] : input.top
+  if (points.length === 0) return jsonResponse({ error: 'Marque o ponto de perda das conversas antes de gerar as respostas.' }, 400)
+  if (body.dry_run) return jsonResponse({ payload: input.payload, points })
+
+  const openaiKey = Deno.env.get('Openai_api_key')
+  if (!openaiKey) return jsonResponse({ error: 'A chave da OpenAI ainda não foi configurada nesta função (falta o segredo Openai_api_key).' }, 400)
+
+  const ask = one
+    ? `Gere UMA versão nova e diferente da resposta para o ponto "${one}" (${LOSS_POINT_LABEL[one]}).`
+    : `Gere uma resposta para cada um destes pontos, nesta ordem: ${points.map((p) => `"${p}" (${LOSS_POINT_LABEL[p]})`).join(', ')}.`
+  const { ok, body: openaiBody } = await callOpenAI({
+    supabase,
+    configKey: 'revisao_atendimento',
+    route: 'service-review-responses',
+    mode: null,
+    clientId: input.clientId,
+    userId: auth.userId,
+    openaiKey,
+    payload: {
+      instructions: `${serviceReviewRules(input.allowPriceTalk, points)}\n\n--- Dados do ciclo ---\n${input.payload}`,
+      input: [{ role: 'user', content: `${ask} Responda no formato JSON pedido.` }],
+      text: { format: { type: 'json_object' } },
+    },
+  })
+  if (!ok) return openaiErrorResponse('handleServiceReviewResponses', openaiBody)
+  const replyText = extractReplyText(openaiBody)
+  if (!replyText) return jsonResponse({ error: 'A Cassie não conseguiu gerar as respostas.' }, 502)
+  let generated
+  try {
+    generated = parseGeneratedResponses(JSON.parse(replyText)).filter((r) => points.includes(r.loss_point))
+  } catch {
+    await logServerError('cassie', 'handleServiceReviewResponses: JSON inválido da OpenAI', { replyText })
+    return jsonResponse({ error: 'A Cassie gerou uma resposta em formato inesperado. Tente de novo.' }, 502)
+  }
+  if (generated.length === 0) return jsonResponse({ error: 'A Cassie não gerou respostas válidas. Tente de novo.' }, 502)
+
+  // Geração completa troca os rascunhos antigos (aprovadas e descartadas ficam).
+  if (!one) await supabase.from('service_review_responses').delete().eq('cycle_id', body.cycle_id).eq('status', 'rascunho')
+  const { error: insErr } = await supabase.from('service_review_responses').insert(generated.map((g) => ({ ...g, cycle_id: body.cycle_id, status: 'rascunho' })))
+  if (insErr) return jsonResponse({ error: 'Não foi possível guardar as respostas.' }, 500)
+  await supabase.from('service_review_history').insert({ cycle_id: body.cycle_id, event: 'respostas_geradas', details: { pontos: points } })
+  await supabase
+    .from('service_review_cycles')
+    .update({ status: 'respostas_em_revisao' })
+    .eq('id', body.cycle_id)
+    .in('status', ['coletando', 'classificando'])
+  return jsonResponse({ ok: true, created: generated.length })
+}
+
+// ---------------------------------------------------------------------------
 // Fase 64, Parte 4 — bateria de testes (`npm run eval:cassie`). Rotas só pra
 // admin, sem histórico e sem gravar conversa (só o cassie_usage_log, com
 // route 'eval'/'eval-judge'). A chave da OpenAI nunca sai desta função.
@@ -1298,6 +1433,7 @@ async function routeRequest(req: Request, url: URL): Promise<Response> {
     if (req.method === 'POST' && url.pathname.endsWith('/persuasive-copy')) return await handlePersuasiveCopy(req)
     if (req.method === 'POST' && url.pathname.endsWith('/suggest-analysis-draft')) return await handleSuggestAnalysisDraft(req)
     if (req.method === 'POST' && url.pathname.endsWith('/suggest-competitor-conclusion')) return await handleSuggestCompetitorConclusion(req)
+    if (req.method === 'POST' && url.pathname.endsWith('/service-review-responses')) return await handleServiceReviewResponses(req)
     if (req.method === 'POST' && url.pathname.endsWith('/eval-judge')) return await handleEvalJudge(req)
     if (req.method === 'POST' && url.pathname.endsWith('/eval')) return await handleEval(req)
     return jsonResponse({ error: 'Rota não encontrada. Use /chat, /persuasive-copy ou /suggest-analysis-draft.' }, 404)

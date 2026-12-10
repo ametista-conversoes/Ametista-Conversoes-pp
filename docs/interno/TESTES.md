@@ -101,3 +101,4 @@
 
 ## 67. Revisão de atendimento
 - [ ] **Página e ciclo (Partes 1 e 2)**: em "Revisão de atendimento", o seletor mostra só Escala/Dominação; escolher o segmento da Clínica Sorriso; "Novo ciclo" e copiar a mensagem; cadastrar 3 conversas com print (imagem qualquer, sem dado pessoal) usando "Salvar e próxima"; conferir o Resumo (top 5 e funil do mês igual ao Dashboard). Apagar o ciclo no fim.
+- [ ] **Respostas (Parte 3)**: num ciclo com conversas classificadas, colar as respostas rápidas atuais, "Gerar respostas", aprovar/editar/descartar e "Gerar outra versão"; conferir que nenhuma cita preço quando "Pode citar preço" estiver desmarcado.

@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ConversationEditor } from '@/components/service-review/ConversationEditor'
 import { CycleSummary } from '@/components/service-review/CycleSummary'
+import { ResponsesTab } from '@/components/service-review/ResponsesTab'
 import {
   useConversations,
   useCycleHistory,
@@ -84,6 +85,7 @@ export function CyclePanel({ cycle, client }: { cycle: CycleRecord; client: Revi
         <TabsList className="flex h-auto flex-wrap justify-start">
           <TabsTrigger value="conversas">Conversas ({conversations?.length ?? 0})</TabsTrigger>
           <TabsTrigger value="resumo">Resumo</TabsTrigger>
+          <TabsTrigger value="respostas">Respostas</TabsTrigger>
           <TabsTrigger value="historico">Histórico</TabsTrigger>
         </TabsList>
 
@@ -153,6 +155,10 @@ export function CyclePanel({ cycle, client }: { cycle: CycleRecord; client: Revi
 
         <TabsContent value="resumo" className="pt-4">
           <CycleSummary cycle={cycle} conversations={conversations ?? []} />
+        </TabsContent>
+
+        <TabsContent value="respostas" className="pt-4">
+          <ResponsesTab cycle={cycle} locked={locked} />
         </TabsContent>
 
         <TabsContent value="historico" className="pt-4">
