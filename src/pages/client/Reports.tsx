@@ -475,6 +475,12 @@ export default function Reports() {
                       <p className="whitespace-pre-line">{a.extra_fields.concorrencia}</p>
                     </div>
                   )}
+                  {typeof a.extra_fields?.roteiro_atendimento === 'string' && a.extra_fields.roteiro_atendimento.trim() && (
+                    <div className="text-muted-foreground" data-testid="analysis-roteiro">
+                      <span className="text-foreground">Roteiro de atendimento: </span>
+                      <p className="whitespace-pre-line">{a.extra_fields.roteiro_atendimento}</p>
+                    </div>
+                  )}
                   {a.proximos_passos.length > 0 && (
                     <div className="text-muted-foreground">
                       <span className="text-foreground">Próximos passos:</span>

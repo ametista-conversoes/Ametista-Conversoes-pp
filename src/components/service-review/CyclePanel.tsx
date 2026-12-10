@@ -8,6 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ConversationEditor } from '@/components/service-review/ConversationEditor'
 import { CycleSummary } from '@/components/service-review/CycleSummary'
 import { ResponsesTab } from '@/components/service-review/ResponsesTab'
+import { ScriptTab } from '@/components/service-review/ScriptTab'
+import { BeforeAfterCard } from '@/components/service-review/BeforeAfterCard'
 import {
   useConversations,
   useCycleHistory,
@@ -86,6 +88,7 @@ export function CyclePanel({ cycle, client }: { cycle: CycleRecord; client: Revi
           <TabsTrigger value="conversas">Conversas ({conversations?.length ?? 0})</TabsTrigger>
           <TabsTrigger value="resumo">Resumo</TabsTrigger>
           <TabsTrigger value="respostas">Respostas</TabsTrigger>
+          <TabsTrigger value="roteiro">Roteiro v2</TabsTrigger>
           <TabsTrigger value="historico">Histórico</TabsTrigger>
         </TabsList>
 
@@ -154,11 +157,18 @@ export function CyclePanel({ cycle, client }: { cycle: CycleRecord; client: Revi
         </TabsContent>
 
         <TabsContent value="resumo" className="pt-4">
-          <CycleSummary cycle={cycle} conversations={conversations ?? []} />
+          <div className="space-y-6">
+            <BeforeAfterCard cycle={cycle} conversations={conversations ?? []} />
+            <CycleSummary cycle={cycle} conversations={conversations ?? []} />
+          </div>
         </TabsContent>
 
         <TabsContent value="respostas" className="pt-4">
           <ResponsesTab cycle={cycle} locked={locked} />
+        </TabsContent>
+
+        <TabsContent value="roteiro" className="pt-4">
+          <ScriptTab cycle={cycle} client={client} conversations={conversations ?? []} />
         </TabsContent>
 
         <TabsContent value="historico" className="pt-4">

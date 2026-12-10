@@ -297,6 +297,21 @@ async function dispatchManagerAnalysisOverdue(supabase: SupabaseClient, clientId
   })
 }
 
+/** Fase 67 — Roteiro de atendimento v2 publicado: avisa o cliente (o PDF
+ * está em Arquivos). */
+async function dispatchServiceScriptPublished(supabase: SupabaseClient, cycleId: string) {
+  const { data: cycle } = await supabase.from('service_review_cycles').select('id, client_id, clients(name, is_demo)').eq('id', cycleId).maybeSingle()
+  const client = cycle?.clients as unknown as { name: string; is_demo: boolean } | null
+  if (!cycle || !client || client.is_demo) return
+  const clientUserIds = await getClientUserIds(supabase, cycle.client_id as string)
+  await sendPushToUsers(supabase, clientUserIds, {
+    title: 'Roteiro de atendimento v2',
+    body: 'Seu roteiro novo de atendimento está pronto em Arquivos.',
+    url: '/files',
+    tag: `service-script-${cycle.id}`,
+  })
+}
+
 /** Fase 66 — lembrete mensal da Análise de concorrentes (dia configurado em
  * Configurações → Lembretes do gestor), um por cliente Dominação ativo. */
 async function dispatchCompetitorAnalysisReminder(supabase: SupabaseClient, clientId: string) {
@@ -338,6 +353,8 @@ async function dispatchByKindAndId(supabase: SupabaseClient, kind: string, entit
       return dispatchManagerAnalysisOverdue(supabase, entityId)
     case 'competitor_analysis_reminder':
       return dispatchCompetitorAnalysisReminder(supabase, entityId)
+    case 'service_script_published':
+      return dispatchServiceScriptPublished(supabase, entityId)
   }
 }
 
@@ -381,6 +398,7 @@ async function handleTick(req: Request) {
     supabase.rpc('detect_new_manager_analysis_overdue'),
   ])
   const competitorReminders = await supabase.rpc('detect_new_competitor_analysis_reminders')
+  const scriptsPublished = await supabase.rpc('detect_new_service_scripts_published')
 
   const errors = [
     atRisk.error,
@@ -392,6 +410,7 @@ async function handleTick(req: Request) {
     renewal1d.error,
     analysisOverdue.error,
     competitorReminders.error,
+    scriptsPublished.error,
   ].filter(Boolean)
   if (errors.length > 0) {
     await logServerError('notifications', 'handleTick: rodar detect_new_*', errors)
@@ -408,6 +427,7 @@ async function handleTick(req: Request) {
     ...(renewal1d.data ?? []).map((r: { id: string }) => ({ kind: 'renewal_reminder_1d', id: r.id })),
     ...(analysisOverdue.data ?? []).map((r: { id: string }) => ({ kind: 'manager_analysis_overdue', id: r.id })),
     ...(competitorReminders.data ?? []).map((r: { id: string }) => ({ kind: 'competitor_analysis_reminder', id: r.id })),
+    ...(scriptsPublished.data ?? []).map((r: { id: string }) => ({ kind: 'service_script_published', id: r.id })),
   ]
 
   for (const item of dispatched) {

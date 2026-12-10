@@ -201,3 +201,102 @@ test('Parte 3: entrada da C.A.S.S.I.E. sem imagem, telefone, e-mail nem observa�
     await admin.from('service_review_cycles').delete().eq('id', cycleId)
   }
 })
+
+test('Parte 4/5: Roteiro v2 só com aprovada; publicar → Arquivos, Análise do Gestor, status; cliente vê só o roteiro', async ({ page }) => {
+  const { admin, clientId } = await demoClientId()
+  const { data: cycle } = await admin.from('service_review_cycles').insert({ client_id: clientId, reference_month: '2019-07-01', status: 'respostas_em_revisao' }).select('id').single()
+  const cycleId = cycle!.id as string
+  let fileId: string | null = null
+  let analysisId: string | null = null
+  let createdAnalysis = false
+  try {
+    await admin.from('service_review_conversations').insert([
+      { cycle_id: cycleId, loss_point: 'so_preco', lead_question: 'Quanto custa?' },
+      { cycle_id: cycleId, loss_point: 'sem_resposta' },
+    ])
+    const { data: resp } = await admin
+      .from('service_review_responses')
+      .insert({ cycle_id: cycleId, loss_point: 'so_preco', shortcut: '/avaliacao', message: 'Oi, [nome]! Prefere [dia/horário 1] ou [dia/horário 2]?', process_recommendation: 'Responder em até 15 min' })
+      .select('id')
+      .single()
+
+    await loginAs(page, 'admin')
+    await page.goto(`/service-review?cliente=${clientId}&ciclo=${cycleId}`)
+    await page.getByRole('tab', { name: 'Roteiro v2' }).click()
+    await expect(page.getByRole('button', { name: 'Publicar para o cliente' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Gerar Roteiro v2 (PDF)' })).toBeDisabled()
+
+    await admin.from('service_review_responses').update({ status: 'aprovada' }).eq('id', resp!.id)
+    await page.reload()
+    await page.getByRole('tab', { name: 'Roteiro v2' }).click()
+    await expect(page.getByTestId('script-preview')).toContainText('/avaliacao')
+    await page.getByLabel('Meta para o próximo mês').fill('Lead → agendamento de 30% para 40%.')
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Gerar Roteiro v2 (PDF)' }).click()
+    expect((await download).suggestedFilename()).toMatch(/^roteiro-atendimento-v2-clinica-sorriso-2019-07\.pdf$/)
+
+    // Existe análise do período de hoje? (o teste não pode apagar uma real)
+    const today = new Date().toISOString().slice(0, 10)
+    const { data: pre } = await admin.from('manager_analyses').select('id').eq('client_id', clientId).lte('period_start', today).gte('period_end', today)
+    createdAnalysis = (pre ?? []).length === 0
+
+    await page.getByRole('button', { name: 'Publicar para o cliente' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Publicar' }).click()
+    await expect(page.getByTestId('client-script-message')).toContainText('/avaliacao')
+    await expect(page.getByTestId('cycle-status')).toHaveText('Roteiro publicado')
+
+    const { data: c } = await admin.from('service_review_cycles').select('status, roteiro_file_id, manager_analysis_id, measure_month, next_month_goal').eq('id', cycleId).single()
+    fileId = c!.roteiro_file_id
+    analysisId = c!.manager_analysis_id
+    expect(c!.status).toBe('roteiro_publicado')
+    expect(c!.next_month_goal).toBe('Lead → agendamento de 30% para 40%.')
+    const { data: file } = await admin.from('file_items').select('folder, file_url, status').eq('id', fileId!).single()
+    expect(file).toMatchObject({ folder: 'Roteiro de atendimento', status: 'approved' })
+    const { data: ma } = await admin.from('manager_analyses').select('extra_fields').eq('id', analysisId!).single()
+    expect((ma!.extra_fields as Record<string, string>).roteiro_atendimento).toContain('Respostas novas: /avaliacao')
+
+    // Cliente: vê o PDF em Arquivos, mas nada do ciclo.
+    const demo = await demoClientSession()
+    const { data: files } = await demo.from('file_items').select('id').eq('id', fileId!)
+    expect(files).toHaveLength(1)
+    const { data: cycles } = await demo.from('service_review_cycles').select('id')
+    expect(cycles).toEqual([])
+  } finally {
+    if (fileId) {
+      const { data: f } = await admin.from('file_items').select('file_url').eq('id', fileId).single()
+      if (f) await admin.storage.from('client-files').remove([f.file_url])
+      await admin.from('file_items').delete().eq('id', fileId)
+    }
+    if (analysisId && createdAnalysis) await admin.from('manager_analyses').delete().eq('id', analysisId)
+    else if (analysisId) {
+      const { data: ma } = await admin.from('manager_analyses').select('extra_fields').eq('id', analysisId).single()
+      const ef = { ...((ma?.extra_fields as Record<string, unknown>) ?? {}) }
+      delete ef.roteiro_atendimento
+      await admin.from('manager_analyses').update({ extra_fields: ef }).eq('id', analysisId)
+    }
+    await admin.from('push_notification_log').delete().eq('kind', 'service_script_published').eq('entity_id', cycleId)
+    await admin.from('service_review_cycles').delete().eq('id', cycleId)
+  }
+})
+
+test('Parte 5: antes × depois quando o mês de medição fecha', async ({ page }) => {
+  const { admin, clientId } = await demoClientId()
+  const { data: cycle } = await admin
+    .from('service_review_cycles')
+    .insert({ client_id: clientId, reference_month: '2019-05-01', status: 'encerrado', published_at: '2019-05-25T12:00:00Z', measure_month: '2019-06-01', closed_at: '2019-07-01T12:00:00Z' })
+    .select('id')
+    .single()
+  try {
+    await admin.from('service_review_conversations').insert({ cycle_id: cycle!.id, loss_point: 'so_preco', first_response_minutes: 40 })
+    await loginAs(page, 'admin')
+    await page.goto(`/service-review?cliente=${clientId}&ciclo=${cycle!.id}`)
+    await page.getByRole('tab', { name: 'Resumo' }).click()
+    const t = page.getByTestId('before-after')
+    await expect(t).toContainText('Lead → agendamento')
+    await expect(t).toContainText('Agendamento → venda')
+    await expect(t).toContainText('Lead → venda')
+    await expect(t).toContainText('40 min')
+  } finally {
+    await admin.from('service_review_cycles').delete().eq('id', cycle!.id)
+  }
+})

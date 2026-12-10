@@ -322,3 +322,109 @@ export function useUpdateResponse() {
     onError: () => toast.error('Não foi possível salvar a resposta.'),
   })
 }
+
+/** Publicar o Roteiro v2: sobe o PDF para os Arquivos do cliente, registra
+ * a seção "Roteiro de atendimento" na Análise do Gestor que cobre a data de
+ * hoje (cria um rascunho dela se não existir), marca o ciclo como "roteiro
+ * publicado" e define o mês de medição (o seguinte). O push ao cliente sai
+ * pelo cron de notificações. */
+export function usePublishScript() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      cycle,
+      client,
+      pdf,
+      fileName,
+      analysisText,
+      processChanges,
+      goal,
+    }: {
+      cycle: CycleRecord
+      client: ReviewClient
+      pdf: Blob
+      fileName: string
+      analysisText: string
+      processChanges: string | null
+      goal: string | null
+    }) => {
+      const path = `${client.id}/${Date.now()}-${fileName}`
+      const { error: upErr } = await supabase.storage.from('client-files').upload(path, pdf, { contentType: 'application/pdf' })
+      if (upErr) throw upErr
+      const { data: file, error: fileErr } = await supabase
+        .from('file_items')
+        .insert({ name: fileName, client_id: client.id, folder: 'Roteiro de atendimento', file_url: path, file_type: 'application/pdf', status: 'approved' })
+        .select('id')
+        .single()
+      if (fileErr) throw fileErr
+
+      const today = new Date()
+      const todayStr = today.toISOString().slice(0, 10)
+      const { data: covering } = await supabase
+        .from('manager_analyses')
+        .select('id, extra_fields')
+        .eq('client_id', client.id)
+        .lte('period_start', todayStr)
+        .gte('period_end', todayStr)
+        .order('period_end', { ascending: true })
+        .limit(1)
+      let managerAnalysisId: string
+      const existing = (covering ?? [])[0] as { id: string; extra_fields: Record<string, unknown> | null } | undefined
+      if (existing) {
+        const { error } = await supabase
+          .from('manager_analyses')
+          .update({ extra_fields: { ...(existing.extra_fields ?? {}), roteiro_atendimento: analysisText } })
+          .eq('id', existing.id)
+        if (error) throw error
+        managerAnalysisId = existing.id
+      } else {
+        const { resolveAnalysisPeriod } = await import('@/lib/manager-analysis')
+        const plan = (client.plan === 'dominacao' ? 'dominacao' : 'escala') as 'escala' | 'dominacao'
+        const period = resolveAnalysisPeriod(plan, 'periodica', today)
+        const { data: user } = await supabase.auth.getUser()
+        const { data, error } = await supabase
+          .from('manager_analyses')
+          .insert({
+            client_id: client.id,
+            period_start: period.periodStart,
+            period_end: period.periodEnd,
+            tipo: 'periodica',
+            status: 'rascunho',
+            created_by: user.user?.id ?? null,
+            extra_fields: { roteiro_atendimento: analysisText },
+          })
+          .select('id')
+          .single()
+        if (error) throw error
+        managerAnalysisId = data.id
+      }
+
+      const measureMonth = new Date(Date.UTC(today.getFullYear(), today.getMonth() + 1, 1)).toISOString().slice(0, 10)
+      const { error } = await supabase
+        .from('service_review_cycles')
+        .update({
+          status: 'roteiro_publicado',
+          published_at: new Date().toISOString(),
+          roteiro_file_id: file.id,
+          manager_analysis_id: managerAnalysisId,
+          measure_month: measureMonth,
+          process_changes: processChanges,
+          next_month_goal: goal,
+        })
+        .eq('id', cycle.id)
+      if (error) throw error
+      await supabase.from('service_review_history').insert({ cycle_id: cycle.id, event: 'roteiro_publicado', details: { arquivo: fileName } })
+      return { createdAnalysis: !existing }
+    },
+    onSuccess: (r, v) => {
+      qc.invalidateQueries({ queryKey: ['service-review-cycles', v.client.id] })
+      qc.invalidateQueries({ queryKey: ['service-review-history', v.cycle.id] })
+      toast.success(
+        r.createdAnalysis
+          ? 'Roteiro publicado em Arquivos. Criei o rascunho da Análise do Gestor do período com a seção do roteiro.'
+          : 'Roteiro publicado em Arquivos e registrado na Análise do Gestor do período.',
+      )
+    },
+    onError: (e: Error) => toast.error(e.message || 'Não foi possível publicar o roteiro.'),
+  })
+}
