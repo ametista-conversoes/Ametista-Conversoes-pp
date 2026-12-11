@@ -3,7 +3,7 @@
 // aprovadas, as mudanças de processo e a meta.
 import { jsPDF } from 'jspdf'
 import { monthName } from '@/lib/metrics'
-import type { LossCount } from '../../supabase/functions/_shared/service-review.ts'
+import { whatWeSaw, type LossCount } from '../../supabase/functions/_shared/service-review.ts'
 
 const M = 16
 const W = 210 - M * 2
@@ -15,13 +15,13 @@ export interface ScriptPdfInput {
   clientName: string
   referenceMonth: string
   top: LossCount[]
+  totalConversations: number
   approved: Array<{ shortcut: string; message: string }>
   processChanges: string | null
   goal: string | null
 }
 
-export function buildServiceScriptPdf(i: ScriptPdfInput): jsPDF {
-  const doc = new jsPDF()
+export function buildServiceScriptPdf(i: ScriptPdfInput, doc: jsPDF = new jsPDF()): jsPDF {
   doc.setFillColor(...DARK)
   doc.rect(0, 0, 210, 26, 'F')
   doc.setFillColor(...PURPLE)
@@ -50,14 +50,18 @@ export function buildServiceScriptPdf(i: ScriptPdfInput): jsPDF {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(body)
   }
+  // As fontes padrão do PDF não têm "→"; troca por "->" pra não sair lixo.
+  const pdfText = (t: string) => t.replace(/→/g, '->').replace(/[‘’]/g, "'")
   const para = (text: string, indent = 0) => {
-    const lines = doc.splitTextToSize(text, W - indent) as string[]
+    const lines = doc.splitTextToSize(pdfText(text), W - indent) as string[]
     doc.text(lines, M + indent, y)
     y += lines.length * lh + 1.5
   }
 
   title('1. O que vimos')
-  para(i.top.map((t) => `${t.label}: ${t.count} conversa(s) (${t.pct.toFixed(0)}%)`).join('   ·   '))
+  const saw = whatWeSaw(i.top, i.totalConversations)
+  para(saw.intro)
+  for (const item of saw.items) para(`•  ${item}`, 3)
   y += 2
 
   title('2. O que muda')
@@ -82,7 +86,7 @@ export function buildServiceScriptPdf(i: ScriptPdfInput): jsPDF {
 
   doc.setFontSize(7.5)
   doc.setTextColor(...GRAY)
-  doc.text('Baseado em conversas reais de leads, sem nomes nem números. Cadastre as respostas em WhatsApp Business → Ferramentas → Respostas rápidas.', M, 290)
+  doc.text('Baseado em conversas reais de leads, sem nomes nem números. Cadastre as respostas em WhatsApp Business > Ferramentas > Respostas rápidas.', M, 290)
   return doc
 }
 

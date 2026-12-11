@@ -20,7 +20,7 @@ import {
 } from '@/hooks/useCompetitorAnalysis'
 import { formatDate } from '@/lib/format'
 import { monthName } from '@/lib/metrics'
-import { emptyEntry, mergeClientValues, type EntryValues } from '../../../supabase/functions/_shared/competitor-compare.ts'
+import { emptyEntry, mergeClientValues, strongestCompetitor, type EntryValues } from '../../../supabase/functions/_shared/competitor-compare.ts'
 
 interface MonthAnalysisPanelProps {
   analysis: CompetitorAnalysisRecord
@@ -51,6 +51,13 @@ export function MonthAnalysisPanel({ analysis, competitors, previous, clientName
   // Publicada: o lado do cliente fica como foi gravado na publicação.
   const clientAuto = published ? {} : (auto?.values ?? {})
   const clientValues = mergeClientValues(entryOf(null), clientAuto)
+  const strongest = strongestCompetitor(
+    clientValues,
+    inMonth.flatMap((c) => {
+      const e = entries?.find((x) => x.competitor_id === c.id)
+      return e ? [{ id: c.id, name: c.name, values: { ...e } as EntryValues }] : []
+    }),
+  )
   const autoNotes: Partial<Record<keyof EntryValues, string>> = auto?.oldestIsFirstSeen
     ? { oldest_ad_days: 'Google: no ar desde pelo menos a 1ª sincronização (a API não informa a data de criação).' }
     : {}
@@ -82,6 +89,11 @@ export function MonthAnalysisPanel({ analysis, competitors, previous, clientName
               ))}
             </SelectContent>
           </Select>
+          {strongest && strongest.id !== analysis.best_competitor_id && (
+            <p className="pt-2 text-xs text-amber-300" data-testid="strongest-hint">
+              Pelos dados do mês, quem está mais à frente do cliente é {strongest.name} (em {strongest.score} campos).
+            </p>
+          )}
         </CardContent>
       </Card>
 

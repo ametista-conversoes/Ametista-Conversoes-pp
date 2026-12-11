@@ -15,6 +15,19 @@ export const CYCLE_STATUS_LABEL: Record<CycleStatus, string> = {
   encerrado: 'Encerrado',
 }
 
+/** O que cada estado significa (texto mostrado no ciclo). */
+export const CYCLE_STATUS_HELP: Record<CycleStatus, string> = {
+  coletando: 'Esperando os prints das conversas que o cliente vai mandar.',
+  classificando: 'Cadastrando as conversas e marcando onde cada uma morreu.',
+  respostas_em_revisao: 'A C.A.S.S.I.E. sugeriu as respostas; aprove, edite ou descarte e publique o Roteiro v2.',
+  roteiro_publicado: 'Roteiro entregue ao cliente (etapa concluída). A medição começa no 1º dia do mês seguinte.',
+  medindo_resultado: 'Mês seguinte à publicação: o cliente usa as respostas novas e os números do mês vão se acumulando. Termina no último dia do mês.',
+  encerrado: 'O mês de medição fechou: a tabela antes × depois está pronta. Os prints são apagados 90 dias depois.',
+}
+
+/** Etapas que contam como concluídas quando são o status atual (marcos). */
+export const MILESTONE_STATUSES = new Set<CycleStatus>(['roteiro_publicado', 'encerrado'])
+
 /** Avanço manual permitido (o resto é automático: publicar o roteiro e a
  * medição do mês seguinte). */
 export function nextManualStatus(s: CycleStatus): CycleStatus | null {
@@ -195,6 +208,15 @@ export function suggestedGoal(leadToScheduled: number | null): string {
   if (leadToScheduled == null) return 'Aumentar a taxa lead → agendamento no próximo mês.'
   const cur = Math.round(leadToScheduled)
   return `Lead → agendamento de ${cur}% para ${Math.min(100, cur + 10)}%.`
+}
+
+/** "O que vimos" do Roteiro v2: frase de abertura + 1 item por motivo. */
+export function whatWeSaw(top: LossCount[], totalConversations: number): { intro: string; items: string[] } {
+  const conv = (n: number) => `${n} conversa${n === 1 ? '' : 's'}`
+  return {
+    intro: `Nas ${conv(totalConversations)} analisadas, estes foram os motivos mais comuns para o lead não avançar:`,
+    items: top.map((t) => `${t.label} — ${conv(t.count)} (${t.pct.toFixed(0)}%)`),
+  }
 }
 
 /** Roteiro v2 só com pelo menos 1 resposta aprovada. */

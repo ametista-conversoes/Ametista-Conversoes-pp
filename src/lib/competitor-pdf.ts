@@ -9,6 +9,8 @@ const MARGIN = 18
 const WIDTH = 210 - MARGIN * 2
 const PURPLE: [number, number, number] = [124, 58, 237]
 const GRAY: [number, number, number] = [90, 98, 112]
+// As fontes padrão do PDF não têm "→"; troca por "->" pra não sair lixo.
+const pdfText = (t: string) => t.replace(/→/g, '->')
 
 export function buildCompetitorPdf(clientName: string, referenceMonth: string, c: Conclusion): jsPDF {
   const doc = new jsPDF()
@@ -33,7 +35,7 @@ export function buildCompetitorPdf(clientName: string, referenceMonth: string, c
     y += 6
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(10.5)
-    const lines = doc.splitTextToSize(text.trim(), WIDTH) as string[]
+    const lines = doc.splitTextToSize(pdfText(text.trim()), WIDTH) as string[]
     doc.text(lines, MARGIN, y)
     y += lines.length * 5 + 6
   }
@@ -50,7 +52,7 @@ export function buildCompetitorPdf(clientName: string, referenceMonth: string, c
     actions.forEach((a, i) => {
       doc.setFont('helvetica', 'bold')
       doc.setFontSize(10.5)
-      const title = doc.splitTextToSize(`${i + 1}. ${a.acao.trim()}`, WIDTH) as string[]
+      const title = doc.splitTextToSize(pdfText(`${i + 1}. ${a.acao.trim()}`), WIDTH) as string[]
       doc.text(title, MARGIN, y)
       y += title.length * 5
       doc.setFont('helvetica', 'normal')

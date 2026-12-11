@@ -342,22 +342,47 @@ export function buildConclusionPayload(input: {
   others: Array<{ cur: EntryValues; prev: EntryValues | null }>
 }): string {
   const lines: string[] = [`Mês de referência: ${input.monthLabel}`]
-  if (input.best) {
-    lines.push('\n## Cliente × Concorrente principal', 'campo | cliente | concorrente principal | quem está na frente')
-    for (const r of compareEntries(input.client, input.best.cur)) {
+  const all = [
+    ...(input.best ? [{ name: anonymousName(0, true), ...input.best }] : []),
+    ...input.others.map((o, i) => ({ name: anonymousName(i, false), ...o })),
+  ]
+  if (all.length === 0) return `${lines[0]}\n\nSem dados de concorrentes neste mês.`
+  // Placar de cada concorrente contra o cliente — o "principal" é o escolhido
+  // pelo gestor, mas o mais forte pelos dados pode ser outro.
+  lines.push('\n## Placar (em quantos campos cada um está à frente)')
+  const scored = all.map((c) => ({ ...c, rows: compareEntries(input.client, c.cur) }))
+  for (const c of scored) {
+    const sc = leaderCount(c.rows)
+    lines.push(`- ${c.name}: concorrente à frente em ${sc.concorrente}, cliente à frente em ${sc.cliente}, empate em ${sc.empate}`)
+  }
+  for (const c of scored) {
+    lines.push(`\n## Cliente × ${c.name}`, `campo | cliente | ${c.name.toLowerCase()} | quem está na frente`)
+    for (const r of c.rows) {
+      if (r.client === '—' && r.competitor === '—') continue
       lines.push([r.label, r.client, r.competitor, r.leader ?? '—'].join(' | '))
       if (r.note) lines.push(`  obs.: ${r.note}`)
     }
-  } else {
-    lines.push('\nSem concorrente principal escolhido neste mês.')
   }
-  const all = [...(input.best ? [{ name: anonymousName(0, true), ...input.best }] : []), ...input.others.map((o, i) => ({ name: anonymousName(i, false), ...o }))]
   lines.push('\n## Mudanças desde o mês anterior')
   for (const c of all) {
     const changes = monthChanges(c.prev, c.cur)
     lines.push(`- ${c.name}: ${c.prev ? (changes.length ? changes.join('; ') : 'nada mudou nos campos preenchidos') : 'sem dados do mês anterior'}`)
   }
   return lines.join('\n')
+}
+
+/** Concorrente mais à frente do cliente pelos dados do mês (maior número de
+ * campos em que o concorrente ganha; empate: menos campos do cliente). */
+export function strongestCompetitor<T extends { id: string }>(client: EntryValues, list: Array<T & { values: EntryValues }>): (T & { score: number }) | null {
+  let best: (T & { score: number; clientWins: number }) | null = null
+  for (const c of list) {
+    const sc = leaderCount(compareEntries(client, c.values))
+    if (sc.concorrente + sc.cliente === 0) continue
+    if (!best || sc.concorrente > best.score || (sc.concorrente === best.score && sc.cliente < best.clientWins)) {
+      best = { ...c, score: sc.concorrente, clientWins: sc.cliente }
+    }
+  }
+  return best
 }
 
 /** Texto publicado na Análise do Gestor (seção de concorrência) e no PDF. */

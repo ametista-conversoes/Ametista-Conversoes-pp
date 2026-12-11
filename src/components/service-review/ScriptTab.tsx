@@ -11,7 +11,7 @@ import { useClientMetrics } from '@/hooks/useMetrics'
 import { usePublishScript, useResponses, type ConversationRecord, type CycleRecord, type ReviewClient } from '@/hooks/useServiceReview'
 import { formatDateTime } from '@/lib/format'
 import { buildServiceScriptPdf, serviceScriptFileName } from '@/lib/service-script-pdf'
-import { canGenerateRoteiro, clientScriptMessage, lossSummary, scriptAnalysisText, suggestedGoal } from '../../../supabase/functions/_shared/service-review.ts'
+import { canGenerateRoteiro, clientScriptMessage, lossSummary, scriptAnalysisText, suggestedGoal, whatWeSaw } from '../../../supabase/functions/_shared/service-review.ts'
 
 const card = 'rounded-xl border border-[#1A2540] bg-[#131C31] p-5 hover:border-purple-600/30 md:p-6'
 const cleanName = (n: string) => n.replace(/\s*\(demo\)\s*$/i, '')
@@ -25,6 +25,7 @@ export function ScriptTab({ cycle, client, conversations }: { cycle: CycleRecord
   const published = !!cycle.published_at
   const approved = (responses ?? []).filter((r) => r.status === 'aprovada')
   const top = lossSummary(conversations).filter((t) => t.top)
+  const saw = whatWeSaw(top, conversations.length)
   const processFromAi = approved.map((r) => r.process_recommendation).filter(Boolean).join('\n')
   const [processChanges, setProcessChanges] = useState(cycle.process_changes ?? processFromAi)
   const [goal, setGoal] = useState(cycle.next_month_goal ?? '')
@@ -33,8 +34,8 @@ export function ScriptTab({ cycle, client, conversations }: { cycle: CycleRecord
   const canGenerate = canGenerateRoteiro(responses ?? [])
   const name = cleanName(client.name)
   const pdfInput = useMemo(
-    () => ({ clientName: name, referenceMonth: cycle.reference_month, top, approved, processChanges: processChanges.trim() || null, goal: (goal || goalSuggestion).trim() || null }),
-    [name, cycle.reference_month, top, approved, processChanges, goal, goalSuggestion],
+    () => ({ clientName: name, referenceMonth: cycle.reference_month, top, totalConversations: conversations.length, approved, processChanges: processChanges.trim() || null, goal: (goal || goalSuggestion).trim() || null }),
+    [name, cycle.reference_month, top, conversations.length, approved, processChanges, goal, goalSuggestion],
   )
   const message = clientScriptMessage(name, approved)
 
@@ -51,13 +52,14 @@ export function ScriptTab({ cycle, client, conversations }: { cycle: CycleRecord
           <section>
             <h3 className="pb-1 font-semibold text-purple-300">1. O que vimos</h3>
             {top.length === 0 ? <p className="text-muted-foreground">—</p> : (
-              <ul className="list-disc pl-5 text-muted-foreground marker:text-purple-400">
-                {top.map((t) => (
-                  <li key={t.point}>
-                    {t.label}: {t.count} ({t.pct.toFixed(0)}%)
-                  </li>
-                ))}
-              </ul>
+              <>
+                <p className="text-foreground">{saw.intro}</p>
+                <ul className="mt-1 list-disc pl-5 text-muted-foreground marker:text-purple-400">
+                  {saw.items.map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                </ul>
+              </>
             )}
           </section>
           <section className="space-y-2">

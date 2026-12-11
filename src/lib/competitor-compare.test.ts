@@ -5,6 +5,7 @@ import {
   clientAutoValues,
   conclusionText,
   parseConclusionDraft,
+  strongestCompetitor,
   compareEntries,
   copyEntryForNewMonth,
   emptyEntry,
@@ -189,3 +190,29 @@ describe('Análise de concorrentes — conclusão', () => {
     expect(conclusionText(draft)).toBe('Alertas: A\n\nOportunidades: B\n\nAções para o próximo mês:\n1. Testar vídeo — responsável: Gestor — como medir: CTR > 1,5% em 30 dias\n2. X')
   })
 })
+
+describe('Análise de concorrentes — vários concorrentes', () => {
+  const client = entry({ meta_active_ads: 0, maps_rating: 4.8, maps_reviews: 87, page_speed_mobile: 90 })
+  const dent = entry({ meta_active_ads: 15, maps_rating: 5, maps_reviews: 120, page_speed_mobile: 85 })
+  const core = entry({ meta_active_ads: 20, maps_rating: 5, maps_reviews: 200, page_speed_mobile: 95, new_ads_month: 10 })
+  const marta = entry({ maps_rating: 4.2, maps_reviews: 50 })
+
+  it('a C.A.S.S.I.E. recebe a tabela de TODOS os concorrentes e o placar de cada um', () => {
+    const payload = buildConclusionPayload({ monthLabel: 'dezembro de 2026', client, best: { cur: dent, prev: null }, others: [{ cur: marta, prev: null }, { cur: core, prev: null }] })
+    expect(payload).toContain('## Cliente × Concorrente principal')
+    expect(payload).toContain('## Cliente × Concorrente B')
+    expect(payload).toContain('## Cliente × Concorrente C')
+    expect(payload).toContain('- Concorrente C: concorrente à frente em 4, cliente à frente em 0')
+  })
+
+  it('mais forte pelos dados (não o primeiro cadastrado)', () => {
+    const s = strongestCompetitor(client, [
+      { id: 'dent', values: dent },
+      { id: 'marta', values: marta },
+      { id: 'core', values: core },
+    ])
+    expect(s?.id).toBe('core')
+    expect(strongestCompetitor(client, [{ id: 'vazio', values: entry({}) }])).toBeNull()
+  })
+})
+

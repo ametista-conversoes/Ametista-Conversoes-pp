@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import type { CompetitorRecord } from '@/hooks/useCompetitorAnalysis'
 import { cn } from '@/lib/utils'
@@ -26,26 +28,50 @@ const n = (v: number | null, suffix = '') => (v == null ? '—' : `${v.toLocaleS
 /** Comparação automática (Parte 3): cliente × melhor concorrente, mudanças
  * desde o mês anterior e visão rápida de todos os concorrentes. */
 export function CompetitorComparison({ clientValues, competitors, bestCompetitorId, entryOf, previousEntryOf }: CompetitorComparisonProps) {
-  const best = competitors.find((c) => c.id === bestCompetitorId) ?? null
+  // A tabela compara com o "melhor concorrente do mês" por padrão, mas dá para
+  // escolher qualquer outro (só muda a visão; não muda o campo salvo).
+  const [compareId, setCompareId] = useState<string | null>(null)
+  const best = competitors.find((c) => c.id === (compareId ?? bestCompetitorId)) ?? competitors.find((c) => entryOf(c.id)) ?? null
   const bestValues = best ? entryOf(best.id) : null
+  const scoreOf = (id: string) => {
+    const v = entryOf(id)
+    return v ? leaderCount(compareEntries(clientValues, v)) : null
+  }
   const rows = best && bestValues ? compareEntries(clientValues, bestValues) : []
   const score = leaderCount(rows)
 
-  const quick: Array<{ name: string; v: EntryValues | null; isClient?: boolean }> = [
-    { name: 'Cliente', v: clientValues, isClient: true },
-    ...competitors.map((c) => ({ name: c.name, v: entryOf(c.id) })),
+  const quick: Array<{ id: string | null; name: string; v: EntryValues | null; isClient: boolean }> = [
+    { id: null as string | null, name: 'Cliente', v: clientValues, isClient: true },
+    ...competitors.map((c) => ({ id: c.id as string | null, name: c.name, v: entryOf(c.id), isClient: false })),
   ]
 
   return (
     <div className="space-y-6">
       <Card className={card}>
-        <CardHeader className="p-0">
-          <CardTitle className="text-base">Cliente × {best ? best.name : 'melhor concorrente'}</CardTitle>
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 p-0">
+          <div>
+          <CardTitle className="text-base">Cliente × {best ? best.name : 'concorrente'}</CardTitle>
           <CardDescription>
             {best
               ? `À frente: cliente em ${score.cliente}, concorrente em ${score.concorrente}, empate em ${score.empate}. Campos de texto só lado a lado.`
-              : 'Escolha o melhor concorrente do mês para ver a comparação.'}
+              : 'Preencha os dados de um concorrente para ver a comparação.'}
           </CardDescription>
+          </div>
+          {competitors.length > 0 && (
+            <Select value={best?.id ?? ''} onValueChange={setCompareId}>
+              <SelectTrigger className="h-8 w-56" aria-label="Comparar com">
+                <SelectValue placeholder="Comparar com" />
+              </SelectTrigger>
+              <SelectContent>
+                {competitors.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                    {c.id === bestCompetitorId ? ' (melhor do mês)' : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </CardHeader>
         {best && (
           <CardContent className="overflow-x-auto p-0 pt-4">
@@ -122,11 +148,12 @@ export function CompetitorComparison({ clientValues, competitors, bestCompetitor
                 <th className="py-2 pr-3 font-medium">Formatos</th>
                 <th className="py-2 pr-3 font-medium">Novos no mês</th>
                 <th className="py-2 pr-3 font-medium">Mais antigo</th>
-                <th className="py-2 font-medium">Google Maps</th>
+                <th className="py-2 pr-3 font-medium">Google Maps</th>
+                <th className="py-2 font-medium">À frente do cliente em</th>
               </tr>
             </thead>
             <tbody>
-              {quick.map(({ name, v, isClient }) => (
+              {quick.map(({ id, name, v, isClient }) => (
                 <tr key={name} className={cn('border-b border-[#1A2540] last:border-0', isClient && 'text-purple-300')}>
                   <td className="py-2 pr-3 font-medium">{name}</td>
                   <td className="py-2 pr-3">{n(v?.meta_active_ads ?? null)}</td>
@@ -134,9 +161,10 @@ export function CompetitorComparison({ clientValues, competitors, bestCompetitor
                   <td className="py-2 pr-3">{v && v.formats.length ? v.formats.map((f) => AD_FORMAT_LABEL[f as AdFormat] ?? f).join(', ') : '—'}</td>
                   <td className="py-2 pr-3">{n(v?.new_ads_month ?? null)}</td>
                   <td className="py-2 pr-3">{n(v?.oldest_ad_days ?? null, ' dias')}</td>
-                  <td className="py-2">
+                  <td className="py-2 pr-3">
                     {v?.maps_rating == null ? '—' : `${n(v.maps_rating)} ★`} {v?.maps_reviews != null ? `(${n(v.maps_reviews)})` : ''}
                   </td>
+                  <td className="py-2">{isClient || !id ? '' : scoreOf(id) ? `${scoreOf(id)!.concorrente} campos` : '—'}</td>
                 </tr>
               ))}
             </tbody>

@@ -40,7 +40,7 @@ test('RLS: o cliente não lê concorrentes, análises, dados nem prints (nem pub
   const admin = await getAuthenticatedClient('admin')
   const { data: client } = await admin.from('clients').select('id').eq('name', DEMO_NAME).single()
   const clientId = client!.id as string
-  const { data: comp, error: compErr } = await admin.from('competitors').insert({ client_id: clientId, name: 'Concorrente Teste E2E' }).select('id').single()
+  const { data: comp, error: compErr } = await admin.from('competitors').insert({ client_id: clientId, name: 'Concorrente Teste E2E', active: false }).select('id').single()
   expect(compErr).toBeNull()
   const { data: analysis, error: anErr } = await admin
     .from('competitor_analyses')
@@ -100,7 +100,7 @@ test('Parte 2: "Copiar do mês anterior" e valores automáticos do cliente', asy
   try {
     const { data: comps } = await admin
       .from('competitors')
-      .insert([1, 2, 3].map((i) => ({ client_id: clientId, name: `Concorrente E2E ${i}` })))
+      .insert([1, 2, 3].map((i) => ({ client_id: clientId, name: `Concorrente E2E ${i}`, active: false })))
       .select('id')
     competitorIds.push(...(comps ?? []).map((c) => c.id))
     const { data: prev } = await admin
@@ -170,7 +170,7 @@ test('Parte 3: comparação, mudanças do mês e visão rápida na tela', async 
   try {
     const { data: comps } = await admin
       .from('competitors')
-      .insert([1, 2, 3].map((i) => ({ client_id: clientId, name: `Comparação E2E ${i}` })))
+      .insert([1, 2, 3].map((i) => ({ client_id: clientId, name: `Comparação E2E ${i}`, active: false })))
       .select('id')
     competitorIds.push(...(comps ?? []).map((c) => c.id))
     const best = competitorIds[0]
@@ -202,7 +202,7 @@ test('Parte 3: comparação, mudanças do mês e visão rápida na tela', async 
     await expect(changes).toContainText('+6 anúncios ativos no Meta')
     await expect(changes).toContainText('começou a anunciar no Google')
     await expect(changes).toContainText('novo formato: vídeo')
-    await expect(page.getByRole('cell', { name: 'Comparação E2E 2' })).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'Comparação E2E 1', exact: true })).toBeVisible()
   } finally {
     if (analysisIds.length) await admin.from('competitor_analyses').delete().in('id', analysisIds)
     if (competitorIds.length) await admin.from('competitors').delete().in('id', competitorIds)
@@ -219,7 +219,7 @@ test('Parte 4: C.A.S.S.I.E. não recebe prints nem nomes; publicar leva só a co
   try {
     const { data: comps } = await admin
       .from('competitors')
-      .insert([{ client_id: clientId, name: 'Odonto Nome Secreto E2E', site_url: 'https://exemplo.invalid/segredo' }])
+      .insert([{ client_id: clientId, name: 'Odonto Nome Secreto E2E', site_url: 'https://exemplo.invalid/segredo', active: false }])
       .select('id')
     competitorIds.push(...(comps ?? []).map((c) => c.id))
     const { data: an } = await admin

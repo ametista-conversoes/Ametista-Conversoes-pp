@@ -20,10 +20,12 @@ import {
   type CycleRecord,
   type ReviewClient,
 } from '@/hooks/useServiceReview'
-import { formatDateTime } from '@/lib/format'
+import { formatDate, formatDateTime } from '@/lib/format'
 import { monthName } from '@/lib/metrics'
 import {
+  CYCLE_STATUS_HELP,
   CYCLE_STATUS_LABEL,
+  MILESTONE_STATUSES,
   CYCLE_STATUSES,
   FINAL_LABEL_TEXT,
   LOSS_POINT_LABEL,
@@ -83,12 +85,26 @@ export function CyclePanel({ cycle, client }: { cycle: CycleRecord; client: Revi
       </div>
 
       <ol className="flex flex-wrap gap-2 text-xs" aria-label="Etapas do ciclo">
-        {CYCLE_STATUSES.map((s, i) => (
-          <li key={s} className={`rounded-md border px-2 py-1 ${i < stepIndex ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400' : i === stepIndex ? 'border-purple-600/20 bg-purple-600/15 text-purple-400' : 'border-[#1A2540] text-muted-foreground'}`}>
-            {i + 1}. {CYCLE_STATUS_LABEL[s]}
-          </li>
-        ))}
+        {CYCLE_STATUSES.map((s, i) => {
+          // Concluída: etapas anteriores e o marco atual (roteiro publicado / encerrado).
+          const done = i < stepIndex || (i === stepIndex && MILESTONE_STATUSES.has(s))
+          const current = i === stepIndex && !done
+          return (
+            <li
+              key={s}
+              title={CYCLE_STATUS_HELP[s]}
+              aria-current={i === stepIndex ? 'step' : undefined}
+              className={`rounded-md border px-2 py-1 ${done ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400' : current ? 'border-purple-600/20 bg-purple-600/15 text-purple-400' : 'border-[#1A2540] text-muted-foreground'}`}
+            >
+              {done ? '✓' : `${i + 1}.`} {CYCLE_STATUS_LABEL[s]}
+            </li>
+          )
+        })}
       </ol>
+      <p className="text-xs text-muted-foreground" data-testid="cycle-status-help">
+        {CYCLE_STATUS_HELP[cycle.status]}
+        {cycle.status === 'roteiro_publicado' && cycle.measure_month && ` Começa em ${formatDate(cycle.measure_month)}.`}
+      </p>
 
       <Tabs defaultValue="conversas">
         <TabsList className="flex h-auto flex-wrap justify-start">
