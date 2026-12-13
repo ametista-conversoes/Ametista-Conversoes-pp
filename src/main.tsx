@@ -7,10 +7,13 @@ import { Toaster } from '@/components/ui/sonner'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { KpiPopoverProvider } from '@/contexts/KpiPopoverContext'
 import { logClientError } from '@/lib/error-logging'
+import { setupPwaUpdates } from '@/lib/pwa-update'
 import './index.css'
 import App from './App.tsx'
 
 const queryClient = new QueryClient()
+
+setupPwaUpdates()
 
 // Fase 21.1: pega erro fora do ciclo de render do React (o
 // ErrorBoundary só cobre erro de render) — script quebrado, promise

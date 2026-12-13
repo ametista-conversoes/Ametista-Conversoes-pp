@@ -9,6 +9,9 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // O registro é feito em src/lib/pwa-update.ts (procura versão nova ao
+      // voltar para o app e a cada 30 min).
+      injectRegister: false,
       includeAssets: ['favicon.ico'],
       workbox: {
         // Injeta o listener de notificação push (public/push-worker.js)
