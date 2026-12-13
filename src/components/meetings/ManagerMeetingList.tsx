@@ -8,6 +8,12 @@ import type { ManagerMeetingRecord } from '@/hooks/useManagerPortalData'
 import { useCancelManagerMeeting, useCompleteManagerMeeting, useDeleteManagerMeeting } from '@/hooks/useManagerPortalData'
 import { formatDateTime } from '@/lib/format'
 import { meetingStatusLabels, meetingStatusStyles } from '@/lib/status-styles'
+import { cn } from '@/lib/utils'
+
+/** Reunião ainda "Agendada" 24 h depois do horário (também gera aviso no
+ * celular — notifications/tick, migration-123). */
+export const isMeetingOverdue = (m: { status: string; date: string | null }, now: number = Date.now()) =>
+  m.status === 'scheduled' && !!m.date && new Date(m.date).getTime() < now - 24 * 60 * 60 * 1000
 import { CancelMeetingDialog } from './CancelMeetingDialog'
 
 interface ManagerMeetingListProps {
@@ -39,7 +45,14 @@ export function ManagerMeetingList({ meetings }: ManagerMeetingListProps) {
       <CardContent className="space-y-3 p-0 pt-4">
         {meetings.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma reunião encontrada.</p>}
         {meetings.map((meeting) => (
-          <div key={meeting.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-secondary/50 px-3 py-2">
+          <div
+            key={meeting.id}
+            data-overdue={isMeetingOverdue(meeting) || undefined}
+            className={cn(
+              'flex flex-wrap items-center justify-between gap-3 rounded-lg border border-transparent bg-secondary/50 px-3 py-2',
+              isMeetingOverdue(meeting) && 'border-red-500/40 bg-red-500/10',
+            )}
+          >
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-foreground">{meeting.title}</p>
               <p className="text-xs text-muted-foreground">
@@ -60,9 +73,13 @@ export function ManagerMeetingList({ meetings }: ManagerMeetingListProps) {
               )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <Badge className={meetingStatusStyles[meeting.status]}>
-                {meetingStatusLabels[meeting.status] ?? meeting.status}
-              </Badge>
+              {isMeetingOverdue(meeting) ? (
+                <Badge className="border-red-500/20 bg-red-500/10 text-red-400">Atrasada</Badge>
+              ) : (
+                <Badge className={meetingStatusStyles[meeting.status]}>
+                  {meetingStatusLabels[meeting.status] ?? meeting.status}
+                </Badge>
+              )}
               {meeting.status === 'scheduled' && (
                 <>
                   <Button

@@ -109,3 +109,9 @@
 - [ ] **Salvamento automático (concorrentes)**: digitar um campo, esperar "Salvo automaticamente", recarregar a página e conferir que o valor ficou.
 - [ ] **Melhor concorrente automático (13/12)**: abrir a análise de dezembro da Clínica Sorriso e ver "Clinica core — à frente do cliente em N campos"; "Sugerir conclusão" tratando a Clinica core como principal.
 - [ ] **Nicho**: na ficha de um cliente, escolher o nicho abaixo do nome do negócio; ver em Configurações do portal do cliente; num cliente com nicho "Outro", a Revisão de atendimento fala "a empresa respondeu".
+
+## 68. Avisos de atraso e arquivos (13/12)
+- [ ] **Ativar push no celular**: Configurações → Usuário → "Ativar notificações" (no celular e no computador). Sem isso nenhum aviso chega.
+- [ ] **Reuniões atrasadas**: logo depois de ativar, devem chegar 2 avisos (as 2 reuniões do Studio Prisma de agosto ainda "Agendadas"); na tela de Reuniões elas aparecem em vermelho com "Atrasada".
+- [ ] **Tarefa atrasada**: criar uma tarefa no Kanban com prazo de ontem num cliente real (ou mudar o prazo de uma) e ver o aviso em até 1 minuto. Apagar depois.
+- [ ] **Abrir arquivo**: em Arquivos, "Abrir" um PDF — a aba nova mostra o endereço do app, não o do Supabase (no Android, abre no leitor de PDF).

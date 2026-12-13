@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DeleteItemButton } from '@/components/shared/DeleteItemButton'
 import type { FileItemRecord } from '@/hooks/useClientPortalData'
 import { useDeleteFile } from '@/hooks/useClientPortalData'
-import { getFileSignedUrl } from '@/lib/storage'
+import { openStoredFile } from '@/lib/storage'
 import { formatDateTime } from '@/lib/format'
 import { fileCategoryLabels, getFileCategory, type FileCategory } from '@/lib/file-category'
 import { FilePreviewDialog } from './FilePreviewDialog'
@@ -27,8 +27,7 @@ export function FileList({ files, deleteMode }: FileListProps) {
     if (!file.file_url) return
     setOpeningId(file.id)
     try {
-      const url = file.file_url.startsWith('http') ? file.file_url : await getFileSignedUrl(file.file_url)
-      window.open(url, '_blank', 'noopener,noreferrer')
+      await openStoredFile(file.file_url)
     } catch {
       toast.error('Não foi possível abrir o arquivo.')
     } finally {

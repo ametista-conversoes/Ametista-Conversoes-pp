@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { ManagerFileItemRecord } from '@/hooks/useManagerPortalData'
 import { formatDateTime } from '@/lib/format'
-import { getFileSignedUrl } from '@/lib/storage'
+import { openStoredFile } from '@/lib/storage'
 
 interface ManagerFileListProps {
   files: ManagerFileItemRecord[]
@@ -18,8 +18,7 @@ export function ManagerFileList({ files }: ManagerFileListProps) {
     if (!file.file_url) return
     setOpeningId(file.id)
     try {
-      const url = file.file_url.startsWith('http') ? file.file_url : await getFileSignedUrl(file.file_url)
-      window.open(url, '_blank', 'noopener,noreferrer')
+      await openStoredFile(file.file_url)
     } catch {
       toast.error('Não foi possível abrir o arquivo.')
     } finally {

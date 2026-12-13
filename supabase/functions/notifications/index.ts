@@ -297,6 +297,34 @@ async function dispatchManagerAnalysisOverdue(supabase: SupabaseClient, clientId
   })
 }
 
+/** Reunião ainda "Agendada" 24 h depois do horário. */
+async function dispatchMeetingOverdue(supabase: SupabaseClient, meetingId: string) {
+  const { data: m } = await supabase.from('meetings').select('id, title, date, status, client_id, clients(name, is_demo)').eq('id', meetingId).maybeSingle()
+  const client = m?.clients as unknown as { name: string; is_demo: boolean } | null
+  if (!m || !client || client.is_demo || m.status !== 'scheduled') return
+  const when = new Date(m.date as string).toLocaleString('pt-BR', { timeZone: 'America/Manaus', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  await sendPushToUsers(supabase, await getAdminGestorUserIds(supabase), {
+    title: 'Reunião sem conclusão',
+    body: `${client.name}: "${m.title}" (${when}) ainda está como agendada. Marque como concluída ou cancelada.`,
+    url: '/client-meetings',
+    tag: `meeting-overdue-${m.id}`,
+  })
+}
+
+/** Tarefa do Kanban com prazo vencido. */
+async function dispatchTaskOverdue(supabase: SupabaseClient, taskId: string) {
+  const { data: t } = await supabase.from('tasks').select('id, title, due_date, status, clients(name, is_demo)').eq('id', taskId).maybeSingle()
+  const client = t?.clients as unknown as { name: string; is_demo: boolean } | null
+  if (!t || !client || client.is_demo || t.status === 'done') return
+  const [y, mo, d] = String(t.due_date).split('-')
+  await sendPushToUsers(supabase, await getAdminGestorUserIds(supabase), {
+    title: 'Tarefa atrasada no Kanban',
+    body: `${client.name}: "${t.title}" venceu em ${d}/${mo}/${y}.`,
+    url: '/kanban',
+    tag: `task-overdue-${t.id}`,
+  })
+}
+
 /** Fase 67 — Roteiro de atendimento v2 publicado: avisa o cliente (o PDF
  * está em Arquivos). */
 async function dispatchServiceScriptPublished(supabase: SupabaseClient, cycleId: string) {
@@ -369,6 +397,10 @@ async function dispatchByKindAndId(supabase: SupabaseClient, kind: string, entit
       return dispatchCompetitorAnalysisReminder(supabase, entityId)
     case 'service_script_published':
       return dispatchServiceScriptPublished(supabase, entityId)
+    case 'meeting_overdue':
+      return dispatchMeetingOverdue(supabase, entityId)
+    case 'task_overdue':
+      return dispatchTaskOverdue(supabase, entityId)
   }
 }
 
@@ -414,6 +446,8 @@ async function handleTick(req: Request) {
   const competitorReminders = await supabase.rpc('detect_new_competitor_analysis_reminders')
   const scriptsPublished = await supabase.rpc('detect_new_service_scripts_published')
   const reviewReminders = await supabase.rpc('detect_new_service_review_reminders')
+  const overdueMeetings = await supabase.rpc('detect_new_overdue_meetings')
+  const overdueTasks = await supabase.rpc('detect_new_overdue_tasks')
 
   const errors = [
     atRisk.error,
@@ -427,6 +461,8 @@ async function handleTick(req: Request) {
     competitorReminders.error,
     scriptsPublished.error,
     reviewReminders.error,
+    overdueMeetings.error,
+    overdueTasks.error,
   ].filter(Boolean)
   if (errors.length > 0) {
     await logServerError('notifications', 'handleTick: rodar detect_new_*', errors)
@@ -444,6 +480,8 @@ async function handleTick(req: Request) {
     ...(analysisOverdue.data ?? []).map((r: { id: string }) => ({ kind: 'manager_analysis_overdue', id: r.id })),
     ...(competitorReminders.data ?? []).map((r: { id: string }) => ({ kind: 'competitor_analysis_reminder', id: r.id })),
     ...(scriptsPublished.data ?? []).map((r: { id: string }) => ({ kind: 'service_script_published', id: r.id })),
+    ...(overdueMeetings.data ?? []).map((r: { id: string }) => ({ kind: 'meeting_overdue', id: r.id })),
+    ...(overdueTasks.data ?? []).map((r: { id: string }) => ({ kind: 'task_overdue', id: r.id })),
   ]
 
   for (const item of dispatched) {

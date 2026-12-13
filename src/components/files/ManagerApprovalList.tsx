@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { ManagerApprovalRecord } from '@/hooks/useManagerPortalData'
 import { formatDateTime } from '@/lib/format'
-import { getFileSignedUrl } from '@/lib/storage'
+import { openStoredFile } from '@/lib/storage'
 import { getApprovalStatusLabel, getApprovalStatusStyle } from '@/lib/status-styles'
 
 interface ManagerApprovalListProps {
@@ -21,8 +21,7 @@ export function ManagerApprovalList({ approvals }: ManagerApprovalListProps) {
     if (!approval.file_url) return
     setOpeningId(approval.id)
     try {
-      const url = approval.file_url.startsWith('http') ? approval.file_url : await getFileSignedUrl(approval.file_url)
-      window.open(url, '_blank', 'noopener,noreferrer')
+      await openStoredFile(approval.file_url)
     } catch {
       toast.error('Não foi possível abrir o arquivo.')
     } finally {

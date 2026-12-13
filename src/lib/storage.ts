@@ -51,3 +51,32 @@ export async function uploadUserAvatar(file: File, userId: string): Promise<stri
   const { data } = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path)
   return data.publicUrl
 }
+
+/** Abre um arquivo do app numa aba nova pelo endereço do próprio app
+ * (blob:https://ametistaconversoes.app/…), sem mostrar o link do Supabase.
+ * A aba é aberta já no clique (antes de baixar), senão o navegador bloqueia
+ * como pop-up. Links externos (http) abrem direto. */
+export async function openStoredFile(fileUrl: string): Promise<void> {
+  if (fileUrl.startsWith('http')) {
+    window.open(fileUrl, '_blank', 'noopener,noreferrer')
+    return
+  }
+  const tab = window.open('', '_blank')
+  if (tab) {
+    tab.opener = null
+    tab.document.title = 'Abrindo arquivo…'
+    tab.document.body.style.cssText = 'background:#0B1220;color:#94a3b8;font-family:Inter,Arial,sans-serif;display:grid;place-items:center;height:100vh;margin:0'
+    tab.document.body.textContent = 'Abrindo arquivo…'
+  }
+  try {
+    const res = await fetch(await getFileSignedUrl(fileUrl))
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const blobUrl = URL.createObjectURL(await res.blob())
+    if (tab) tab.location.href = blobUrl
+    else window.location.href = blobUrl
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 5 * 60 * 1000)
+  } catch (error) {
+    tab?.close()
+    throw error
+  }
+}
