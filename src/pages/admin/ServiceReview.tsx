@@ -14,7 +14,8 @@ import { CyclePanel } from '@/components/service-review/CyclePanel'
 import { useCreateCycle, useCycles, useReviewClients, useUpdateReviewClient, type ReviewClient } from '@/hooks/useServiceReview'
 import { monthName, todayIso } from '@/lib/metrics'
 import { demoClientLabel, demoClientStyle, planLabels } from '@/lib/status-styles'
-import { CYCLE_STATUS_LABEL, SEGMENT_LABEL, SEGMENTS, requestPrintsMessage, type Segment } from '../../../supabase/functions/_shared/service-review.ts'
+import { CYCLE_STATUS_LABEL, requestPrintsMessage } from '../../../supabase/functions/_shared/service-review.ts'
+import { NICHES } from '../../../supabase/functions/_shared/niche.ts'
 
 /** "Revisão de atendimento" (Portal do Gestor): só clientes Escala e
  * Dominação. O cliente não vê esta página; vê só o Roteiro v2 publicado. */
@@ -114,15 +115,15 @@ function ClientArea({ client }: { client: ReviewClient }) {
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-6 p-0 pt-4">
           <div className="flex items-center gap-2 text-sm">
-            <Label>Segmento</Label>
-            <Select value={client.segment ?? ''} onValueChange={(v) => updateClient.mutate({ id: client.id, segment: v as Segment })}>
-              <SelectTrigger className="h-8 w-44" aria-label="Segmento do cliente">
+            <Label>Nicho</Label>
+            <Select value={client.segment ?? ''} onValueChange={(v) => updateClient.mutate({ id: client.id, segment: v })}>
+              <SelectTrigger className="h-8 w-44" aria-label="Nicho do cliente">
                 <SelectValue placeholder="Escolha" />
               </SelectTrigger>
               <SelectContent>
-                {SEGMENTS.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {SEGMENT_LABEL[s]}
+                {NICHES.map((n) => (
+                  <SelectItem key={n.code} value={n.code}>
+                    {n.label}
                   </SelectItem>
                 ))}
               </SelectContent>

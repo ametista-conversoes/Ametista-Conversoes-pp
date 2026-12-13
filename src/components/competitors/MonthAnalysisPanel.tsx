@@ -1,9 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CompetitorComparison } from '@/components/competitors/CompetitorComparison'
 import { ConclusionCard } from '@/components/competitors/ConclusionCard'
@@ -58,6 +57,14 @@ export function MonthAnalysisPanel({ analysis, competitors, previous, clientName
       return e ? [{ id: c.id, name: c.name, values: { ...e } as EntryValues }] : []
     }),
   )
+  // Publicada: fica o que foi gravado na publicação. Rascunho: sempre o mais forte.
+  const bestShown = published ? (inMonth.find((c) => c.id === analysis.best_competitor_id) ?? null) : strongest
+  useEffect(() => {
+    if (published || !strongest || strongest.id === analysis.best_competitor_id || update.isPending) return
+    update.mutate({ id: analysis.id, client_id: analysis.client_id, best_competitor_id: strongest.id })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [published, strongest?.id, analysis.best_competitor_id])
+
   const autoNotes: Partial<Record<keyof EntryValues, string>> = auto?.oldestIsFirstSeen
     ? { oldest_ad_days: 'Google: no ar desde pelo menos a 1ª sincronização (a API não informa a data de criação).' }
     : {}
@@ -67,31 +74,17 @@ export function MonthAnalysisPanel({ analysis, competitors, previous, clientName
       <Card className="rounded-xl border border-[#1A2540] bg-[#131C31] p-5 hover:border-purple-600/30 md:p-6">
         <CardHeader className="p-0">
           <CardTitle className="text-base">Melhor concorrente do mês</CardTitle>
-          <CardDescription>Usado na comparação principal com o cliente.</CardDescription>
+          <CardDescription>Automático: o concorrente que está à frente do cliente no maior número de campos.</CardDescription>
         </CardHeader>
-        <CardContent className="p-0 pt-4">
-          <Select
-            value={analysis.best_competitor_id ?? ''}
-            disabled={published}
-            onValueChange={(v) => update.mutate({ id: analysis.id, client_id: analysis.client_id, best_competitor_id: v })}
-          >
-            <SelectTrigger className="w-full sm:w-72" aria-label="Melhor concorrente do mês">
-              <SelectValue placeholder="Escolha o concorrente" />
-            </SelectTrigger>
-            <SelectContent>
-              {inMonth.length === 0 && (
-                <p className="px-3 py-2 text-sm text-muted-foreground">Nenhum concorrente cadastrado. Cadastre um na aba "Concorrentes".</p>
-              )}
-              {inMonth.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {strongest && strongest.id !== analysis.best_competitor_id && (
-            <p className="pt-2 text-xs text-amber-300" data-testid="strongest-hint">
-              Pelos dados do mês, quem está mais à frente do cliente é {strongest.name} (em {strongest.score} campos).
+        <CardContent className="p-0 pt-4 text-sm" data-testid="best-of-month">
+          {inMonth.length === 0 ? (
+            <p className="text-muted-foreground">Nenhum concorrente cadastrado. Cadastre um na aba "Concorrentes".</p>
+          ) : !bestShown ? (
+            <p className="text-muted-foreground">Preencha os dados dos concorrentes para definir o melhor do mês.</p>
+          ) : (
+            <p className="text-foreground">
+              <span className="font-semibold">{bestShown.name}</span>
+              {strongest && bestShown.id === strongest.id && <span className="text-muted-foreground"> — à frente do cliente em {strongest.score} campos</span>}
             </p>
           )}
         </CardContent>

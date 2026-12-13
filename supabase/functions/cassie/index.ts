@@ -72,8 +72,9 @@ import {
   type MonthTotals,
 } from './context.ts'
 import { goalCurrentValue, monthName, todayIso, addMonths } from '../_shared/metrics.ts'
-import { buildConclusionPayload, mergeClientValues, parseConclusionDraft, pickEntryValues, type EntryValues } from '../_shared/competitor-compare.ts'
+import { buildConclusionPayload, mergeClientValues, parseConclusionDraft, pickEntryValues, strongestCompetitor, type EntryValues } from '../_shared/competitor-compare.ts'
 import { fetchClientAuto } from '../_shared/competitor-data.ts'
+import { nicheContextLine, vocabOf } from '../_shared/niche.ts'
 import { LOSS_POINT_LABEL, LOSS_POINTS, PROCESS_POINTS, buildResponsesPayload, lossSummary, parseGeneratedResponses, type ConversationRow, type LossPoint, type Segment } from '../_shared/service-review.ts'
 import { fetchLast7, fetchMonthsForClients, type MonthResult } from '../_shared/metrics-data.ts'
 
@@ -268,12 +269,13 @@ interface ClientContextRow {
   health_score: number | null
   leads_to_close: number | null
   average_ticket: number | null
+  segment?: string | null
 }
 
 async function fetchClient(supabase: SupabaseClient, clientId: string): Promise<ClientContextRow | null> {
   const { data } = await supabase
     .from('clients')
-    .select('name, company, plan, health_score, leads_to_close, average_ticket')
+    .select('name, company, plan, health_score, leads_to_close, average_ticket, segment')
     .eq('id', clientId)
     .single()
   return data as ClientContextRow | null
@@ -498,7 +500,8 @@ async function fetchConversionKind(supabase: SupabaseClient, clientId: string): 
 
 /** Bloco de dados que cada modo recebe (Fase 64, Parte 3). */
 async function buildModeContext(supabase: SupabaseClient, client: ClientContextRow | null, clientId: string, mode: CassieMode): Promise<string> {
-  const header = `Cliente: ${client?.name ?? 'desconhecido'}${client?.company ? ` (${client.company})` : ''} · Plano: ${client?.plan ?? 'não informado'}`
+  const header = `Cliente: ${client?.name ?? 'desconhecido'}${client?.company ? ` (${client.company})` : ''} · Plano: ${client?.plan ?? 'não informado'}
+${nicheContextLine(client?.segment)}`
   if (mode === 'assistente') return `${header}\n(Modo Assistente: sem acesso aos números da conta.)`
 
   const today = todayBrt()
@@ -1055,9 +1058,19 @@ export async function buildCompetitorConclusionInput(supabase: SupabaseClient, a
   const auto = await fetchClientAuto(supabase, analysis.client_id, analysis.reference_month, today)
   const client = mergeClientValues(find(cur, null) ?? pickEntryValues(null), auto.values)
   const inMonth = ((comps ?? []) as Array<{ id: string; active: boolean }>).filter((c) => c.active || find(cur, c.id))
-  const best = analysis.best_competitor_id ? find(cur, analysis.best_competitor_id) : null
+  // Concorrente principal = o mais à frente do cliente pelos dados do mês
+  // (mesma regra da tela); sem dados, o que estiver gravado.
+  const strongest = strongestCompetitor(
+    client,
+    inMonth.flatMap((c) => {
+      const v = find(cur, c.id)
+      return v ? [{ id: c.id, values: v }] : []
+    }),
+  )
+  const bestId = strongest?.id ?? analysis.best_competitor_id
+  const best = bestId ? find(cur, bestId) : null
   const others = inMonth
-    .filter((c) => c.id !== analysis.best_competitor_id)
+    .filter((c) => c.id !== bestId)
     .map((c) => ({ cur: find(cur, c.id), prev: find(prev, c.id) }))
     .filter((o): o is { cur: EntryValues; prev: EntryValues | null } => o.cur != null)
   return {
@@ -1065,7 +1078,7 @@ export async function buildCompetitorConclusionInput(supabase: SupabaseClient, a
     payload: buildConclusionPayload({
       monthLabel: monthName(analysis.reference_month),
       client,
-      best: best ? { cur: best, prev: find(prev, analysis.best_competitor_id) } : null,
+      best: best ? { cur: best, prev: find(prev, bestId) } : null,
       others,
     }),
   }
@@ -1170,6 +1183,7 @@ export async function buildServiceReviewInput(supabase: SupabaseClient, cycleId:
   return {
     clientId: cycle.client_id as string,
     allowPriceTalk: client?.allow_price_talk !== false,
+    segment: (client?.segment as string | null) ?? null,
     top: lossSummary(rows).filter((x) => x.top).map((x) => x.point),
     payload: buildResponsesPayload({
       clinicName,
@@ -1182,9 +1196,10 @@ export async function buildServiceReviewInput(supabase: SupabaseClient, cycleId:
   }
 }
 
-function serviceReviewRules(allowPriceTalk: boolean, points: LossPoint[]) {
+function serviceReviewRules(allowPriceTalk: boolean, points: LossPoint[], segment: string | null) {
+  const v = vocabOf(segment)
   const processHint = points.filter((p) => PROCESS_POINTS.has(p)).map((p) => LOSS_POINT_LABEL[p])
-  return `Você é a Cassie no modo interno "Revisão de atendimento", ajudando o gestor da Ametista Conversões a reescrever as respostas rápidas de WhatsApp de uma clínica, a partir de onde as conversas com leads estão morrendo.
+  return `Você é a Cassie no modo interno "Revisão de atendimento", ajudando o gestor da Ametista Conversões a reescrever as respostas rápidas de WhatsApp de ${v.article === 'a' ? 'uma' : 'um'} ${v.business} (quem compra: ${v.customers}), a partir de onde as conversas com leads estão morrendo.
 Para CADA ponto de perda pedido, escreva uma resposta rápida pronta para colar no WhatsApp, com a fórmula: acolher → responder → próximo passo com 2 opções de horário.
 Regras fixas:
 - Frases curtas. Português do Brasil, tom cordial.
@@ -1240,7 +1255,7 @@ async function handleServiceReviewResponses(req: Request) {
     userId: auth.userId,
     openaiKey,
     payload: {
-      instructions: `${serviceReviewRules(input.allowPriceTalk, points)}\n\n--- Dados do ciclo ---\n${input.payload}`,
+      instructions: `${serviceReviewRules(input.allowPriceTalk, points, input.segment)}\n\n--- Dados do ciclo ---\n${input.payload}`,
       input: [{ role: 'user', content: `${ask} Responda no formato JSON pedido.` }],
       text: { format: { type: 'json_object' } },
     },

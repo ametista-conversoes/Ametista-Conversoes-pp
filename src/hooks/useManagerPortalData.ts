@@ -38,6 +38,8 @@ export interface ManagerClientRecord {
   is_demo: boolean
   /** Data da contratação (1ª mensalidade; as seguintes vencem dia 20). */
   contract_start_date: string | null
+  /** Nicho (código de NICHES em supabase/functions/_shared/niche.ts). */
+  segment: string | null
   /** Mensalidade negociada (ex.: condição de lançamento). Vazia = preço do plano. */
   monthly_fee: number | null
 }

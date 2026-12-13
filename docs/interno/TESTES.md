@@ -107,3 +107,5 @@
 - [ ] **Lembrete da revisão (Parte 6)**: em Configurações → Agência → "Lembretes do gestor", pôr "Pedir as conversas" no dia de hoje com push ativado e conferir o aviso (1 por cliente Escala/Dominação ativo, sem repetir) e a pendência em Atividades. Voltar para o dia 20 depois.
 - [ ] **Ciclo de exemplo (11/12)**: Clínica Sorriso → dezembro/2026 já tem 3 conversas com print fictício; abrir o cadastro rápido, testar "Voltar para coletando" e "Gerar respostas".
 - [ ] **Salvamento automático (concorrentes)**: digitar um campo, esperar "Salvo automaticamente", recarregar a página e conferir que o valor ficou.
+- [ ] **Melhor concorrente automático (13/12)**: abrir a análise de dezembro da Clínica Sorriso e ver "Clinica core — à frente do cliente em N campos"; "Sugerir conclusão" tratando a Clinica core como principal.
+- [ ] **Nicho**: na ficha de um cliente, escolher o nicho abaixo do nome do negócio; ver em Configurações do portal do cliente; num cliente com nicho "Outro", a Revisão de atendimento fala "a empresa respondeu".

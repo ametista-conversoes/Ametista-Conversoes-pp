@@ -76,7 +76,8 @@ describe('Revisão de atendimento — dados pessoais fora da IA', () => {
       metrics: { leads: 30, scheduled: 9, sales: 3, leadToScheduled: 30, leadToSale: 10 },
       currentQuickReplies: '/oi Olá! Tel 1133334444',
     })
-    expect(payload).toContain('Segmento: Odontologia')
+    expect(payload).toContain('Clínica: Clínica Sorriso')
+    expect(payload).toContain('Nicho: Odontologia')
     expect(payload).toContain('lead → agendamento 30%')
     expect(payload).toContain('Só queria preço (so_preco): 1 (50%) — TOP 5')
     expect(payload).not.toMatch(/98888|7777|maria@|1133334444|storage|\.png|\.jpe?g|data:image|https?:/i)

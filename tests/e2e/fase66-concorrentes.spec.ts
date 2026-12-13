@@ -307,9 +307,7 @@ test('apagar rascunho e aviso sem concorrente cadastrado', async ({ page }) => {
   try {
     await loginAs(page, 'admin')
     await page.goto(`/competitors?cliente=${clientId}&mes=${an!.id}`)
-    await page.getByRole('combobox', { name: 'Melhor concorrente do mês' }).click()
-    await expect(page.getByText('Nenhum concorrente cadastrado. Cadastre um na aba "Concorrentes".')).toBeVisible()
-    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('best-of-month')).toHaveText('Nenhum concorrente cadastrado. Cadastre um na aba "Concorrentes".')
     await page.getByRole('button', { name: 'Apagar rascunho' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Apagar' }).click()
     await expect.poll(async () => (await admin.from('competitor_analyses').select('id').eq('id', an!.id)).data?.length).toBe(0)

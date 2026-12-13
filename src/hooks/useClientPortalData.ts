@@ -26,6 +26,8 @@ export interface ClientRecord {
   is_demo: boolean
   /** Data da contratação (1ª mensalidade; as seguintes vencem dia 20). */
   contract_start_date: string | null
+  /** Nicho (código de NICHES em supabase/functions/_shared/niche.ts). */
+  segment: string | null
   /** Mensalidade negociada (ex.: condição de lançamento). Vazia = preço do plano. */
   monthly_fee: number | null
 }
@@ -34,7 +36,7 @@ export interface ClientRecord {
 // interna da agência e nunca deve trafegar pra sessão do próprio
 // cliente, mesmo que nada exiba isso na tela dele hoje.
 const CLIENT_SAFE_COLUMNS =
-  'id, name, company, email, status, plan, health_score, health_performance, health_financial, health_delivery, health_relationship, phone, logo_url, renewal_date, leads_to_close, average_ticket, is_demo, contract_start_date, monthly_fee'
+  'id, name, company, email, status, plan, health_score, health_performance, health_financial, health_delivery, health_relationship, phone, logo_url, renewal_date, leads_to_close, average_ticket, is_demo, contract_start_date, monthly_fee, segment'
 
 export interface ProjectRecord {
   id: string

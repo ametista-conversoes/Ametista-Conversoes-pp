@@ -2,6 +2,7 @@
 // C.A.S.S.I.E. monta a entrada do modo "Revisão de atendimento" com estas
 // mesmas funções). Nada de imagem, nome ou telefone passa por aqui.
 import type { Metrics } from './metrics.ts'
+import { cap, nicheLabel, vocabOf } from './niche.ts'
 
 export const CYCLE_STATUSES = ['coletando', 'classificando', 'respostas_em_revisao', 'roteiro_publicado', 'medindo_resultado', 'encerrado'] as const
 export type CycleStatus = (typeof CYCLE_STATUSES)[number]
@@ -48,7 +49,7 @@ export const LOSS_POINTS = ['sem_resposta', 'so_preco', 'preco_alto', 'horario_d
 export type LossPoint = (typeof LOSS_POINTS)[number]
 
 export const LOSS_POINT_LABEL: Record<LossPoint, string> = {
-  sem_resposta: 'Sem resposta da clínica',
+  sem_resposta: 'Sem resposta do atendimento',
   so_preco: 'Só queria preço',
   preco_alto: 'Preço alto / "vou pensar"',
   horario_distancia: 'Horário ou distância',
@@ -65,16 +66,8 @@ export const FINAL_LABELS = ['novo', 'qualificado', 'agendado', 'venda', 'perdid
 export type FinalLabel = (typeof FINAL_LABELS)[number]
 export const FINAL_LABEL_TEXT: Record<FinalLabel, string> = { novo: 'Novo', qualificado: 'Qualificado', agendado: 'Agendado', venda: 'Venda', perdido: 'Perdido' }
 
-export const SEGMENTS = ['odontologia', 'medico', 'estetica', 'fisioterapia', 'nutricao', 'outro'] as const
-export type Segment = (typeof SEGMENTS)[number]
-export const SEGMENT_LABEL: Record<Segment, string> = {
-  odontologia: 'Odontologia',
-  medico: 'Médico',
-  estetica: 'Estética',
-  fisioterapia: 'Fisioterapia',
-  nutricao: 'Nutrição',
-  outro: 'Outro',
-}
+/** Nicho = `clients.segment` (lista e vocabulário em ./niche.ts). */
+export type Segment = string
 
 export interface ConversationRow {
   loss_point: LossPoint | null
@@ -145,8 +138,8 @@ export function buildResponsesPayload(i: ResponsesInput): string {
   const top = summary.filter((s) => s.top)
   const pct = (v: number | null) => (v == null ? '—' : `${v.toFixed(0)}%`)
   const lines = [
-    `Clínica: ${stripPersonalData(i.clinicName)}`,
-    `Segmento: ${i.segment ? SEGMENT_LABEL[i.segment] : 'não informado'}`,
+    `${cap(vocabOf(i.segment).business)}: ${stripPersonalData(i.clinicName)}`,
+    `Nicho: ${nicheLabel(i.segment)}`,
     `Pode citar preço, desconto ou "grátis": ${i.allowPriceTalk ? 'sim' : 'não'}`,
     `Conversas analisadas: ${i.rows.length}`,
   ]
@@ -165,7 +158,7 @@ export function buildResponsesPayload(i: ResponsesInput): string {
       const q = stripPersonalData(r.lead_question)
       const a = stripPersonalData(r.clinic_answer)
       const other = r.loss_point === 'outro' ? stripPersonalData(r.loss_point_other) : ''
-      if (q || a || other) lines.push(`- ${other ? `[${other}] ` : ''}lead: "${q || '—'}" · clínica respondeu: "${a || '—'}"`)
+      if (q || a || other) lines.push(`- ${other ? `[${other}] ` : ''}lead: "${q || '—'}" · ${vocabOf(i.segment).business} respondeu: "${a || '—'}"`)
     }
   }
   const replies = stripPersonalData(i.currentQuickReplies)

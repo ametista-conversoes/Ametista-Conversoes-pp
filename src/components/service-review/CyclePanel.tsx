@@ -223,6 +223,7 @@ export function CyclePanel({ cycle, client }: { cycle: CycleRecord; client: Revi
           prints={prints ?? []}
           startId={editor.startId}
           readOnly={locked}
+          segment={client.segment}
         />
       )}
 

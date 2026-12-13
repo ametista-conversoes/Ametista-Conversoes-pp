@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useClient, useCreateComment } from '@/hooks/useClientPortalData'
 import { formatCurrency } from '@/lib/format'
 import { monthlyFeeFor } from '@/lib/metrics'
+import { nicheLabel } from '../../../supabase/functions/_shared/niche.ts'
 import { clientStatusLabels, clientStatusStyles, demoClientLabel, demoClientStyle, planLabels } from '@/lib/status-styles'
 
 const DATA_EXPORT_REQUEST_TEXT =
@@ -59,6 +60,10 @@ export function ClientSettingsTab() {
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">E-mail</span>
             <span className="font-medium text-foreground">{client.email ?? '—'}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-muted-foreground">Nicho</span>
+            <span className="font-medium text-foreground">{nicheLabel(client.segment)}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Plano</span>

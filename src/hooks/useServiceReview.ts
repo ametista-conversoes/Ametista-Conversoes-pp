@@ -97,7 +97,12 @@ export function useUpdateReviewClient() {
       const { error } = await supabase.from('clients').update(patch).eq('id', id)
       if (error) throw error
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['service-review-clients'] }),
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: ['service-review-clients'] })
+      qc.invalidateQueries({ queryKey: ['manager-client', v.id] })
+      qc.invalidateQueries({ queryKey: ['manager-clients'] })
+      qc.invalidateQueries({ queryKey: ['client'] })
+    },
     onError: () => toast.error('Não foi possível salvar o cliente.'),
   })
 }

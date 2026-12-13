@@ -83,6 +83,8 @@ import {
 import { CASSIE_MODES, type CassieMode } from '@/lib/cassie-modes'
 import { formatDate, formatDateTime } from '@/lib/format'
 import { isPlanKey, nextFeeDueDate, PLAN_MONTHLY_FEE } from '@/lib/metrics'
+import { useUpdateReviewClient } from '@/hooks/useServiceReview'
+import { NICHES } from '../../../supabase/functions/_shared/niche.ts'
 import { formatGoalValue, goalProgressPercent, isLowerBetterMetric } from '@/lib/goal-progress'
 import { getClientRiskDetails } from '@/lib/client-risk'
 import { effectiveActivityCompleted, isCompletionStale, recurrenceShortLabels, type RecurrenceInterval } from '@/lib/recurrence'
@@ -150,6 +152,7 @@ export default function ClientDetail() {
   const [company, setCompany] = useState<string | null>(null)
   const [email, setEmail] = useState<string | null>(null)
   const [plan, setPlan] = useState<string | null>(null)
+  const updateNiche = useUpdateReviewClient()
   const [phone, setPhone] = useState<string | null>(null)
   const [renewalDate, setRenewalDate] = useState<string | null>(null)
   const [notes, setNotes] = useState<string | null>(null)
@@ -325,6 +328,18 @@ export default function ClientDetail() {
                 placeholder="Nome do negócio (ex: Loja Aurora)"
                 className="h-8 text-sm text-muted-foreground"
               />
+              <Select value={client.segment ?? ''} onValueChange={(v) => updateNiche.mutate({ id: client.id, segment: v })}>
+                <SelectTrigger className="h-8 w-56 text-sm" aria-label="Nicho do cliente">
+                  <SelectValue placeholder="Nicho (ex: Odontologia)" />
+                </SelectTrigger>
+                <SelectContent>
+                  {NICHES.map((n) => (
+                    <SelectItem key={n.code} value={n.code}>
+                      Nicho: {n.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 

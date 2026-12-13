@@ -13,6 +13,7 @@ import {
   type ConversationRecord,
   type ReviewPrint,
 } from '@/hooks/useServiceReview'
+import { theBusiness, vocabOf } from '../../../supabase/functions/_shared/niche.ts'
 import { FINAL_LABEL_TEXT, FINAL_LABELS, LOSS_POINT_LABEL, LOSS_POINTS, type FinalLabel, type LossPoint } from '../../../supabase/functions/_shared/service-review.ts'
 
 interface ConversationEditorProps {
@@ -25,6 +26,8 @@ interface ConversationEditorProps {
   /** Conversa aberta; null = nova. */
   startId: string | null
   readOnly: boolean
+  /** Nicho do cliente (vocabulário: "a clínica", "a loja"…). */
+  segment?: string | null
 }
 
 type Form = {
@@ -49,7 +52,8 @@ const toForm = (c: ConversationRecord | null): Form => ({
 
 /** Cadastro rápido: print grande à esquerda, formulário à direita e "Salvar e
  * próxima" sem fechar a tela. */
-export function ConversationEditor({ open, onOpenChange, clientId, cycleId, conversations, prints, startId, readOnly }: ConversationEditorProps) {
+export function ConversationEditor({ open, onOpenChange, clientId, cycleId, conversations, prints, startId, readOnly, segment }: ConversationEditorProps) {
+  const business = theBusiness(vocabOf(segment))
   const save = useSaveConversation()
   const upload = useUploadReviewPrint()
   const removePrint = useDeleteReviewPrint()
@@ -194,7 +198,7 @@ export function ConversationEditor({ open, onOpenChange, clientId, cycleId, conv
               <Textarea id="lead-question" rows={2} maxLength={300} placeholder="Sem nome nem telefone" disabled={readOnly} value={form.lead_question} onChange={(e) => set('lead_question', e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="clinic-answer">O que a clínica respondeu</Label>
+              <Label htmlFor="clinic-answer">O que {business} respondeu</Label>
               <Textarea id="clinic-answer" rows={2} maxLength={300} disabled={readOnly} value={form.clinic_answer} onChange={(e) => set('clinic_answer', e.target.value)} />
             </div>
             <div className="space-y-1.5">
