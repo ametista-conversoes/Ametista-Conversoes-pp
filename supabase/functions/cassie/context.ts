@@ -306,11 +306,22 @@ export function buildAbBlock(tests: AbTest[], today: string): string {
 
 export type RiskSeverity = 'alta' | 'média' | 'baixa'
 
+/** Pilar do Health Score que um risco ALTO derruba (−15). Sem pilar = o
+ * risco não entra na nota (incidentes graves já contam no Relacionamento). */
+export type HealthPillar = 'desempenho' | 'financeiro' | 'entrega'
+
 export interface Risk {
   severity: RiskSeverity
   title: string
   evidence: string
   action: string
+  pillar?: HealthPillar
+}
+
+/** Riscos altos que entram no Health Score (gravados em
+ * `client_metric_cache.high_risks` pela rotina de métricas). */
+export function healthRisks(risks: Risk[]): Array<{ title: string; pillar: HealthPillar }> {
+  return risks.filter((r) => r.severity === 'alta' && r.pillar).map((r) => ({ title: r.title, pillar: r.pillar as HealthPillar }))
 }
 
 export interface CampaignDay {
@@ -370,6 +381,7 @@ export function detectRisks(input: AuditInput): Risk[] {
     risks.push({
       severity: over >= 40 ? 'alta' : 'média',
       title: 'Custo por lead acima da meta nos últimos 7 dias',
+      pillar: 'desempenho',
       evidence: `Custo por lead de 7 dias ${brl(cpl7)} (${brl(input.last7.spend)} ÷ ${num(input.last7.leads)} leads) contra meta de ${brl(input.cplGoal)} (${over.toFixed(0)}% acima).`,
       action: 'Revisar as campanhas de maior gasto: pausar públicos e termos com custo alto e reforçar os que trazem leads abaixo da meta.',
     })
@@ -389,6 +401,7 @@ export function detectRisks(input: AuditInput): Risk[] {
       risks.push({
         severity: 'alta',
         title: `Conversões zeradas há 3 dias em "${campaign}"`,
+        pillar: 'desempenho',
         evidence: `${brl(last3.spend)} investidos nos últimos 3 dias com 0 conversões; nos 14 dias anteriores foram ${num(before.conversions)}.`,
         action: 'Conferir o pixel/tag de conversão (modo Visualizar do Tag Manager e diagnóstico do Gerenciador) antes de mexer na campanha.',
       })
@@ -421,6 +434,7 @@ export function detectRisks(input: AuditInput): Risk[] {
     risks.push({
       severity: input.overdueClientTasks.length >= 3 || daysBetween(oldest.due_date, today) > 7 ? 'alta' : 'média',
       title: 'Tarefas do cliente atrasadas',
+      pillar: 'entrega',
       evidence: `${input.overdueClientTasks.length} tarefa(s) atrasada(s); a mais antiga: "${oldest.title}" (prazo ${brDate(oldest.due_date)}, ${daysBetween(oldest.due_date, today)} dias).`,
       action: 'Cobrar o cliente com o prazo novo e registrar nos Comentários o que está travado por isso.',
     })
@@ -446,6 +460,7 @@ export function detectRisks(input: AuditInput): Risk[] {
     risks.push({
       severity: 'alta',
       title: 'Verba do mês projeta passar do limite do plano',
+      pillar: 'financeiro',
       evidence: `${brl(input.monthSpendToDate)} investidos até o dia ${d}; no ritmo dos últimos 7 dias (${brl(dailyPace)}/dia) o mês fecha em ${brl(projection)}, acima da verba incluída de ${brl(limit)}.`,
       action: 'Pedir a aprovação prévia do cliente para o aumento de verba (modificador do contrato) ou reduzir o orçamento diário.',
     })
@@ -456,6 +471,7 @@ export function detectRisks(input: AuditInput): Risk[] {
     risks.push({
       severity: input.staleNewLeads >= 10 ? 'alta' : input.staleNewLeads >= 3 ? 'média' : 'baixa',
       title: 'Leads parados em "Novo"',
+      pillar: 'desempenho',
       evidence: `${input.staleNewLeads} lead(s) com status Novo há mais de 3 dias.`,
       action: 'Confirmar com o cliente se esses leads foram atendidos e se as Etiquetas da semana estão em dia.',
     })

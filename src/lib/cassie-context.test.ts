@@ -3,6 +3,7 @@ import {
   buildAnalystBlock,
   buildFunnelBlock,
   detectRisks,
+  healthRisks,
   goalAttainment,
   monthKpis,
   type AuditInput,
@@ -175,5 +176,16 @@ describe('detectRisks', () => {
     expect(risks.map((r) => r.title)).toEqual(
       expect.arrayContaining([expect.stringContaining('Pixel quebrado'), expect.stringContaining('Cansada')]),
     )
+  })
+})
+
+describe('healthRisks (riscos altos que entram no Health Score)', () => {
+  it('só os de gravidade alta com pilar: verba → financeiro', () => {
+    const risks = [
+      { severity: 'alta' as const, title: 'Verba do mês projeta passar do limite do plano', evidence: '', action: '', pillar: 'financeiro' as const },
+      { severity: 'média' as const, title: 'Tarefas do cliente atrasadas', evidence: '', action: '', pillar: 'entrega' as const },
+      { severity: 'alta' as const, title: 'Incidentes em aberto', evidence: '', action: '' },
+    ]
+    expect(healthRisks(risks)).toEqual([{ title: 'Verba do mês projeta passar do limite do plano', pillar: 'financeiro' }])
   })
 })

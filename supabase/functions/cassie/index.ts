@@ -76,7 +76,8 @@ import { buildConclusionPayload, mergeClientValues, parseConclusionDraft, pickEn
 import { fetchClientAuto } from '../_shared/competitor-data.ts'
 import { nicheContextLine, vocabOf } from '../_shared/niche.ts'
 import { LOSS_POINT_LABEL, LOSS_POINTS, PROCESS_POINTS, buildResponsesPayload, lossSummary, parseGeneratedResponses, type ConversationRow, type LossPoint, type Segment } from '../_shared/service-review.ts'
-import { fetchLast7, fetchMonthsForClients, type MonthResult } from '../_shared/metrics-data.ts'
+import { fetchMonthsForClients, type MonthResult } from '../_shared/metrics-data.ts'
+import { fetchAuditInput } from './audit-input.ts'
 
 // Fase 64: o modelo de cada modo/uso vem da tabela `cassie_model_config`
 // (migration-111) — nenhum nome de modelo fica escrito aqui.
@@ -425,73 +426,6 @@ async function fetchAbTests(supabase: SupabaseClient, clientId: string, today: s
   }))
 }
 
-async function fetchAuditInput(
-  supabase: SupabaseClient,
-  clientId: string,
-  plan: string | null,
-  today: string,
-  months: MonthKpis[],
-  goals: GoalRow[],
-  abTests: AbTest[],
-): Promise<AuditInput> {
-  const threeDaysAgo = new Date(Date.parse(`${today}T12:00:00Z`) - 3 * 86_400_000).toISOString()
-  const thirtyDaysAgo = new Date(Date.parse(`${today}T12:00:00Z`) - 30 * 86_400_000).toISOString()
-  const [last7Res, campaignRes, clientTasksRes, tasksRes, staleRes, analysisRes, alertsRes, incidentsRes] = await Promise.all([
-    fetchLast7(supabase, clientId, today),
-    supabase
-      .from('campaign_performance_snapshots')
-      .select('external_campaign_id, external_campaign_name, snapshot_date, spend, impressions, clicks, conversions')
-      .eq('client_id', clientId)
-      .gte('snapshot_date', isoDaysAgo(today, 20))
-      .limit(1000),
-    supabase.from('client_tasks').select('title, due_date').eq('client_id', clientId).neq('status', 'done').is('archived_at', null).lt('due_date', today),
-    supabase.from('tasks').select('title, due_date').eq('client_id', clientId).neq('status', 'done').is('archived_at', null).lt('due_date', today),
-    supabase
-      .from('form_responses')
-      .select('id', { count: 'exact', head: true })
-      .eq('client_id', clientId)
-      .eq('status', 'novo')
-      .lt('submitted_at', threeDaysAgo)
-      .gte('submitted_at', thirtyDaysAgo),
-    supabase
-      .from('manager_analyses')
-      .select('published_at')
-      .eq('client_id', clientId)
-      .eq('status', 'publicada')
-      .order('published_at', { ascending: false })
-      .limit(1),
-    supabase.from('alerts').select('title, severity').eq('client_id', clientId).eq('resolved', false).gte('created_at', thirtyDaysAgo),
-    supabase.from('incidents').select('title, severity').eq('client_id', clientId).in('status', ['open', 'in_progress']),
-  ])
-
-  const last7 = last7Res
-  const cplGoal = goals.find((g) => g.metric_type === 'cpl')?.target_value ?? null
-  const currentMonth = months.find((k) => k.month === `${today.slice(0, 7)}-01`)
-
-  return {
-    today,
-    plan,
-    last7,
-    cplGoal,
-    monthSpendToDate: currentMonth?.spend ?? 0,
-    campaignDays: ((campaignRes.data ?? []) as Array<Record<string, unknown>>).map((r) => ({
-      campaign: String(r.external_campaign_name ?? r.external_campaign_id),
-      date: String(r.snapshot_date),
-      spend: Number(r.spend ?? 0),
-      impressions: Number(r.impressions ?? 0),
-      clicks: Number(r.clicks ?? 0),
-      conversions: Number(r.conversions ?? 0),
-    })),
-    overdueClientTasks: (clientTasksRes.data ?? []) as Array<{ title: string; due_date: string }>,
-    overdueManagerTasks: (tasksRes.data ?? []) as Array<{ title: string; due_date: string }>,
-    staleNewLeads: staleRes.count ?? 0,
-    lastPublishedAnalysisAt: (analysisRes.data?.[0] as { published_at: string | null } | undefined)?.published_at ?? null,
-    abTests,
-    openAlerts: (alertsRes.data ?? []) as Array<{ title: string; severity: string }>,
-    openIncidents: (incidentsRes.data ?? []) as Array<{ title: string; severity: string }>,
-  }
-}
-
 /** E-commerce = todos os projetos com tipo de conversão definido medem venda
  * (compra); aí o funil não tem etapa de lead. */
 async function fetchConversionKind(supabase: SupabaseClient, clientId: string): Promise<ConversionKind> {
@@ -528,7 +462,11 @@ ${nicheContextLine(client?.segment)}`
   sections.push(`\n## Testes A/B\n${buildAbBlock(abTests, today)}`)
   if (mode === 'consultora') return sections.join('\n')
 
-  const audit = await fetchAuditInput(supabase, clientId, client?.plan ?? null, today, months, goals, abTests)
+  const audit = await fetchAuditInput(supabase, clientId, client?.plan ?? null, today, {
+    monthSpendToDate: months.find((k) => k.month === `${today.slice(0, 7)}-01`)?.spend ?? 0,
+    cplGoal: goals.find((g) => g.metric_type === 'cpl')?.target_value ?? null,
+    abTests,
+  })
   sections.push(`\n## Riscos detectados\n${buildRiskBlock(detectRisks(audit))}`)
   return sections.join('\n')
 }

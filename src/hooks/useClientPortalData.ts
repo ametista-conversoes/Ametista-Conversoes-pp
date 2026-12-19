@@ -145,6 +145,26 @@ export interface ApprovalRecord {
 }
 
 
+/** Riscos ALTOS que tiraram pontos do Health Score (gravados pela rotina de
+ * métricas, mesma verificação da Cassie Auditora). */
+export interface HealthRisk {
+  title: string
+  pillar: 'desempenho' | 'financeiro' | 'entrega'
+}
+
+export function useHealthRisks() {
+  const { clientId } = useAuth()
+  return useQuery({
+    queryKey: ['health-risks', clientId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('client_metric_cache').select('high_risks').eq('client_id', clientId as string).maybeSingle()
+      if (error) throw error
+      return ((data?.high_risks ?? []) as HealthRisk[])
+    },
+    enabled: !!clientId,
+  })
+}
+
 export function useClient() {
   const { clientId } = useAuth()
   return useQuery({

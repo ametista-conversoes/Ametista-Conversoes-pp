@@ -17,6 +17,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import {
   useAlerts,
   useClient,
+  useHealthRisks,
   useProjects,
   usePublishedManagerAnalysesForClient,
   useSmartGoals,
@@ -44,6 +45,7 @@ export default function Dashboard() {
   const { data: alerts } = useAlerts()
   const { data: managerAnalyses } = usePublishedManagerAnalysesForClient()
   const { data: projects } = useProjects()
+  const { data: healthRisks } = useHealthRisks()
   const [selectedMetric, setSelectedMetric] = useState<MetricKey | null>(null)
 
   if (!clientId) {
@@ -152,6 +154,7 @@ export default function Dashboard() {
               { label: 'Entrega', value: client?.health_delivery ?? null },
               { label: 'Relacionamento', value: client?.health_relationship ?? null },
             ]}
+            risks={healthRisks ?? []}
           />
           <UpcomingMeetingsCard meetings={meetings ?? []} />
           <AssignedTasksCard tasks={tasks ?? []} />

@@ -12,7 +12,11 @@ interface SubScore {
 interface HealthScoreGaugeProps {
   score: number | null
   subScores: SubScore[]
+  /** Riscos altos abertos que tiraram pontos (−15 no pilar; nota máxima 74). */
+  risks?: Array<{ title: string; pillar: string }>
 }
+
+const PILLAR_LABEL: Record<string, string> = { desempenho: 'Desempenho', financeiro: 'Financeiro', entrega: 'Entrega' }
 
 function scoreColor(score: number) {
   if (score >= 75) return '#199E70'
@@ -20,7 +24,7 @@ function scoreColor(score: number) {
   return '#e34948'
 }
 
-export function HealthScoreGauge({ score, subScores }: HealthScoreGaugeProps) {
+export function HealthScoreGauge({ score, subScores, risks = [] }: HealthScoreGaugeProps) {
   const [expanded, setExpanded] = useState(false)
   const safeScore = score ?? 0
   const radius = 42
@@ -77,6 +81,19 @@ export function HealthScoreGauge({ score, subScores }: HealthScoreGaugeProps) {
               <Progress value={s.value ?? 0} />
             </div>
           ))}
+          {risks.length > 0 && (
+            <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm" data-testid="health-risks">
+              <p className="font-medium text-amber-400">Riscos altos em aberto</p>
+              <ul className="mt-1 space-y-0.5 text-muted-foreground">
+                {risks.map((r, i) => (
+                  <li key={i}>
+                    {r.title} <span className="text-amber-400/80">(−15 em {PILLAR_LABEL[r.pillar] ?? r.pillar})</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-muted-foreground/80">Enquanto houver risco alto aberto, a nota fica no máximo em 74.</p>
+            </div>
+          )}
         </div>
       )}
     </Card>

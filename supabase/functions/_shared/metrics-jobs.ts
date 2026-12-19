@@ -7,6 +7,8 @@
 // Dashboard Executivo).
 import { AUTO_GOAL_TYPES, goalAutoStatus, goalCurrentValue, monthlyFeeFor, todayIso, type Metrics } from './metrics.ts'
 import { fetchMonthsForClients } from './metrics-data.ts'
+import { detectRisks, healthRisks } from '../cassie/context.ts'
+import { fetchAuditInput } from '../cassie/audit-input.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = any
@@ -49,6 +51,25 @@ export async function refreshClientCaches(db: Db, clientIds?: string[], today: s
     updatedGoals++
   }
 
+  // Riscos ALTOS da Auditora (mesma verificação da Cassie) que entram no
+  // Health Score: cada um tira 15 pontos do pilar dele e limita a nota a 74.
+  const { data: plans, error: planErr } = await db.from('clients').select('id, plan').in('id', ids)
+  if (planErr) throw planErr
+  const planOf = new Map(((plans ?? []) as Array<{ id: string; plan: string | null }>).map((c) => [c.id, c.plan]))
+  const cplGoalOf = new Map<string, number>()
+  for (const g of (goals ?? []) as Array<{ client_id: string; metric_type: string | null; target_value: number | null }>) {
+    if (g.metric_type === 'cpl' && g.target_value != null) cplGoalOf.set(g.client_id, Number(g.target_value))
+  }
+  const highRisksOf = new Map<string, Array<{ title: string; pillar: string }>>()
+  for (const id of ids) {
+    const audit = await fetchAuditInput(db, id, planOf.get(id) ?? null, today, {
+      monthSpendToDate: months.get(id)?.[0]?.metrics.spend ?? 0,
+      cplGoal: cplGoalOf.get(id) ?? null,
+      abTests: [], // teste A/B sem decisão é risco médio: não entra na nota
+    })
+    highRisksOf.set(id, healthRisks(detectRisks(audit)))
+  }
+
   const cacheRows = ids.map((id) => {
     const [cur, prev] = months.get(id) ?? []
     const m: Metrics | undefined = cur?.metrics
@@ -57,6 +78,7 @@ export async function refreshClientCaches(db: Db, clientIds?: string[], today: s
       roas_current: m?.roas ?? null,
       roas_previous: prev?.metrics.roas ?? null,
       revenue_below_cost: m && m.revenue != null && m.spend > 0 ? m.revenue < m.spend : null,
+      high_risks: highRisksOf.get(id) ?? [],
       updated_at: new Date().toISOString(),
     }
   })
