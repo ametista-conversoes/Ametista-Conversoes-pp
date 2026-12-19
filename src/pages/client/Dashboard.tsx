@@ -17,6 +17,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import {
   useAlerts,
   useClient,
+  useProjects,
   usePublishedManagerAnalysesForClient,
   useSmartGoals,
   useTasks,
@@ -42,6 +43,7 @@ export default function Dashboard() {
   const { data: goals } = useSmartGoals()
   const { data: alerts } = useAlerts()
   const { data: managerAnalyses } = usePublishedManagerAnalysesForClient()
+  const { data: projects } = useProjects()
   const [selectedMetric, setSelectedMetric] = useState<MetricKey | null>(null)
 
   if (!clientId) {
@@ -60,6 +62,9 @@ export default function Dashboard() {
   const m = current.metrics
   const liveGoals = withLiveGoalValues(goals ?? [], () => current)
   const contractStart = client?.contract_start_date ?? null
+  // Venda direta (e-commerce): todos os projetos convertem em compra, sem etapa
+  // de lead nem etiquetas do WhatsApp — mesma regra da Cassie.
+  const salesOnly = (projects?.length ?? 0) > 0 && projects!.every((p) => p.conversion_type === 'vendas')
 
   const metricConfigs: Partial<Record<MetricKey, MetricDetailConfig>> = {
     spend: { label: 'Investimento', currentValue: m.spend, formatValue: formatCurrency },
@@ -98,12 +103,16 @@ export default function Dashboard() {
               onClick={() => setSelectedMetric('spend')}
             />
           </div>
-          <div data-metric="leads">
-            <KpiCard label="Leads" value={formatNumber(m.leads)} icon={Users} description={kpiDescriptions.leads} />
-          </div>
-          <div data-metric="costPerLead">
-            <KpiCard label="Custo por lead" value={formatCurrency(m.costPerLead)} icon={Coins} description={kpiDescriptions.custoPorLead} />
-          </div>
+          {!salesOnly && (
+            <>
+              <div data-metric="leads">
+                <KpiCard label="Leads" value={formatNumber(m.leads)} icon={Users} description={kpiDescriptions.leads} />
+              </div>
+              <div data-metric="costPerLead">
+                <KpiCard label="Custo por lead" value={formatCurrency(m.costPerLead)} icon={Coins} description={kpiDescriptions.custoPorLead} />
+              </div>
+            </>
+          )}
           <div data-metric="sales">
             <KpiCard label="Vendas" value={formatNumber(m.sales)} icon={ShoppingCart} description={kpiDescriptions.vendas} />
           </div>
@@ -146,7 +155,7 @@ export default function Dashboard() {
           />
           <UpcomingMeetingsCard meetings={meetings ?? []} />
           <AssignedTasksCard tasks={tasks ?? []} />
-          {clientId && <WeeklyLabelsCard clientId={clientId} />}
+          {clientId && !salesOnly && <WeeklyLabelsCard clientId={clientId} />}
           {clientId && <MonthlySalesCard clientId={clientId} />}
           <FinancialSummaryCard metrics={m} nextFeeDue={m.agencyFee != null && contractStart ? nextFeeDueDate(contractStart) : null} />
           <GoalsProgressCard goals={liveGoals} />

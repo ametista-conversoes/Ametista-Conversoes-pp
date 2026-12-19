@@ -72,7 +72,9 @@ const brl = (v: number | null) =>
   v == null ? '—' : `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const num = (v: number | null) => (v == null ? '—' : Math.round(v).toLocaleString('pt-BR'))
 const pct = (v: number | null) => (v == null ? '—' : `${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`)
-const mult = (v: number | null) => (v == null ? '—' : `${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`)
+// 1 casa decimal, igual ao painel (formatMultiplier) — o mesmo ROAS não pode
+// aparecer 6,2x na tela e 6,15x na Cassie.
+const mult = (v: number | null) => (v == null ? '—' : `${v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x`)
 
 /** Variação % entre dois valores (null sem base). */
 export function variation(current: number | null, previous: number | null): number | null {
@@ -144,7 +146,12 @@ export function buildAnalystBlock(months: MonthKpis[], goals: GoalRow[], today: 
   lines.push(
     `Mês atual: ${monthLabel(current.month)}${partial ? ` (parcial: ${elapsed} de ${daysInMonth} dias)` : ''}. Comparação: ${previous ? monthLabel(previous.month) : 'sem mês anterior'}.`,
   )
-  lines.push('Formato: métrica | mês atual | projeção do mês | mês anterior | variação | meta | atingimento | menor é melhor?')
+  const prevName = previous ? monthLabel(previous.month) : 'mês anterior'
+  // Mês parcial: a variação dos volumes compara a PROJEÇÃO com o mês anterior
+  // (não o valor até agora) — o nome da coluna precisa dizer isso.
+  const varHeader = partial ? `variação (volumes: projeção vs. ${prevName}; taxas: atual vs. ${prevName})` : `variação vs. ${prevName}`
+  lines.push(`Formato: métrica | mês atual | projeção do mês | mês anterior | ${varHeader} | meta | atingimento | menor é melhor?`)
+  if (partial) lines.push(`Ao mostrar a variação de um volume em tabela, chame a coluna de "Projeção vs. ${prevName}", nunca de "variação" sozinha: ela não é o quanto o valor até agora mudou.`)
   for (const def of METRICS) {
     const value = current[def.key] as number | null
     const prev = previous ? (previous[def.key] as number | null) : null
@@ -180,9 +187,20 @@ export function buildAnalystBlock(months: MonthKpis[], goals: GoalRow[], today: 
     lines.push(`Mensalidade da agência no mês: ${brl(current.agencyFee)}. Gasto total (investimento + mensalidade): ${brl(current.totalCost)}. Resultado estimado (receita − gasto total): ${brl(current.estimatedResult)}.`)
   }
 
-  if (months.length > 1) {
+  // Meses antes do início do acompanhamento (tudo zerado) não entram: listar
+  // julho/agosto com R$ 0,00 parece queda, não "ainda não éramos a agência".
+  const closed = months.slice(1)
+  const hasData = (k: MonthKpis) => k.spend > 0 || k.leads > 0 || (k.sales ?? 0) > 0
+  let end = closed.length
+  while (end > 0 && !hasData(closed[end - 1])) end--
+  const trackedMonths = closed.slice(0, end)
+  if (trackedMonths.length < closed.length) {
+    const start = trackedMonths.length > 0 ? trackedMonths[trackedMonths.length - 1].month : current.month
+    lines.push(`\nAcompanhamento iniciado em ${monthLabel(start)}: não liste nem comente meses anteriores a esse (não há dados, não é queda).`)
+  }
+  if (trackedMonths.length > 0) {
     lines.push('\nMeses anteriores (fechados): mês | investimento | impressões | cliques | CTR | CPC | conversões | CPA | leads | custo por lead | vendas | receita | ROAS | mensalidade | resultado estimado')
-    for (const k of months.slice(1)) {
+    for (const k of trackedMonths) {
       lines.push(
         [monthLabel(k.month), brl(k.spend), num(k.impressions), num(k.clicks), pct(k.ctr), brl(k.cpc), num(k.conversions), brl(k.cpa), num(k.leads), brl(k.costPerLead), num(k.sales), brl(k.revenue), mult(k.roas), brl(k.agencyFee), brl(k.estimatedResult)].join(' | '),
       )

@@ -17,7 +17,7 @@
 
 import { todayIso } from '../_shared/metrics.ts'
 import { refreshClientCaches } from '../_shared/metrics-jobs.ts'
-import { addDaysIso, brl, buildDailySeries, insertInChunks, isoDate, randBetween, resolveDemoMonths, round2 } from './helpers.ts'
+import { addDaysIso, brl, buildDailySeries, ddmm, insertInChunks, isoDate, randBetween, resolveDemoMonths, round2 } from './helpers.ts'
 import { BELLA, SORRISO, ensureLeadClinicShell, seedLeadClinic, seedServiceReview } from './lead-clinic.ts'
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -267,11 +267,11 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
   }
 
   // ---- Série diária: nível cliente ----
-  // Meses 1-2: dentro da verba incluída do plano Dominação (R$90mil).
-  // Mês corrente: investimento deliberadamente alto, projetando acima
-  // de R$90mil pro aviso de "Ritmo de verba" aparecer na Análise.
+  // Meses 1-2: dentro da verba incluída do plano Dominação (R$90mil);
+  // o mês 2 sobe com a Black Friday. Mês corrente: campanha de Natal,
+  // projetando acima de R$90mil pro aviso de "Ritmo de verba" aparecer.
   const SPEND_M1 = 16000
-  const SPEND_M2 = 18000
+  const SPEND_M2 = 30000
   const SPEND_M3_PROJECTED = 96000
 
   // ---- Série diária por campanha + impressão perdida (só Pesquisa) ----
@@ -318,13 +318,24 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
   }
   const clientDays = [...byDay.entries()].map(([date, d]) => ({ date, ...d }))
   const spendBetween = (start: string, end: string) => clientDays.filter((d) => d.date >= start && d.date <= end).reduce((sum, d) => sum + d.spend, 0)
-  // "Vendas do mês" informadas = compras do mês (e-commerce: 1 conversão = 1 venda).
-  const auroraSales = new Map<string, number>()
+  // "Vendas do mês" informadas pela loja: um pouco abaixo das compras que as
+  // plataformas atribuem (Meta e Google contam a mesma compra duas vezes às
+  // vezes, e há pedidos cancelados) — número igual ao das plataformas não
+  // seria crível.
+  const platformPurchases = new Map<string, number>()
   for (const row of campaignRows) {
     const m = `${(row.snapshot_date as string).slice(0, 7)}-01`
-    auroraSales.set(m, (auroraSales.get(m) ?? 0) + (row.conversions as number))
+    platformPurchases.set(m, (platformPurchases.get(m) ?? 0) + (row.conversions as number))
   }
-  await insertInChunks(supabase, 'client_monthly_sales', [...auroraSales.entries()].map(([month, sales]) => ({ client_id: clientId, month, sales })))
+  const SALES_SHARE = [0.91, 0.89, 0.92]
+  await insertInChunks(
+    supabase,
+    'client_monthly_sales',
+    [...platformPurchases.entries()].map(([month, purchases]) => {
+      const idx = [r1.start, r2.start, r3.start].indexOf(month)
+      return { client_id: clientId, month, sales: Math.round(purchases * (SALES_SHARE[idx] ?? 0.9)) }
+    }),
+  )
 
   // ---- "Grupos de Anúncios"/"Campanha" (Fase 50.C.1) — registro, não
   // chamada ao vivo. Keywords/termos/geo/dispositivo só fazem sentido
@@ -428,13 +439,16 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
   await insertInChunks(supabase, 'tasks', [
     { title: 'Atualizar feed do catálogo (Google Merchant Center)', client_id: clientId, project_id: project.id, category: 'Gestão de tráfego', priority: 'high', status: 'done', due_date: r2.start },
     { title: 'Revisar públicos com fadiga de anúncio', client_id: clientId, project_id: project.id, category: 'Gestão de tráfego', priority: 'medium', status: 'done', due_date: r2.start },
-    { title: 'Ajustar orçamento pro pico de investimento do mês', client_id: clientId, project_id: project.id, category: 'Gestão de tráfego', priority: 'high', status: 'in_progress', due_date: r3.end },
+    { title: 'Subir o orçamento da campanha de Natal (aguarda aprovação por escrito)', client_id: clientId, project_id: project.id, category: 'Gestão de tráfego', priority: 'high', status: 'in_progress', due_date: r3.end },
   ])
 
   // ---- Tarefas do cliente ----
+  const approvalDue = addDaysIso(todayISO, 2)
   await insertInChunks(supabase, 'client_tasks', [
     { title: 'Enviar fotos da nova coleção para os anúncios', client_id: clientId, project_id: null, category: 'Criativos', priority: 'high', due_date: r2.start, recurrence_interval: null },
-    { title: 'Aprovar por escrito o investimento acima da verba incluída', client_id: clientId, project_id: null, category: 'Acompanhamento', priority: 'high', due_date: isoDate(new Date(Date.UTC(m3.year, m3.month0 + 1, 2))), recurrence_interval: null },
+    // Prazo ANTES de a verba incluída estourar (Anexo 4.6: sem aprovação, o
+    // gasto para no limite) — 2 dias a partir de hoje.
+    { title: 'Aprovar por escrito a verba extra da campanha de Natal', client_id: clientId, project_id: null, category: 'Acompanhamento', priority: 'high', due_date: approvalDue, recurrence_interval: null },
     { title: 'Conferir o feed de produtos (preço e estoque) toda semana', client_id: clientId, project_id: null, category: 'Rotina', priority: 'medium', due_date: addDaysIso(todayISO, (5 - new Date(`${todayISO}T12:00:00Z`).getUTCDay() + 7) % 7), recurrence_interval: '7' }, // próxima sexta
   ])
   await supabase.from('client_tasks').update({ status: 'done', completed_at: new Date().toISOString() }).eq('client_id', clientId).eq('title', 'Enviar fotos da nova coleção para os anúncios')
@@ -470,6 +484,8 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
     const conversions = weekDays.reduce((s, d) => s + d.conversions, 0)
     const revenue = weekDays.reduce((s, d) => s + d.value, 0)
     const roas = spend > 0 ? revenue / spend : 0
+    const natal = w.end >= r3.start
+    const blackFriday = !natal && w.start <= `${r2.start.slice(0, 8)}28` && w.end >= `${r2.start.slice(0, 8)}24`
     weeklyRows.push({
       client_id: clientId,
       period_start: w.start,
@@ -477,9 +493,11 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
       tipo: 'periodica',
       status: 'publicada',
       published_at: new Date(new Date(`${w.end}T18:00:00Z`).getTime()).toISOString(),
-      resumo: `Semana ${idx + 1}/12: investimento de ${brl(spend)}, ${conversions} vendas, ROAS ${roas.toFixed(1)}.`,
+      resumo: `Semana de ${ddmm(w.start)} a ${ddmm(w.end)}: investimento de ${brl(spend)}, ${conversions} compras, ROAS ${roas.toFixed(1).replace('.', ',')}.${natal ? ' Verba maior por causa da campanha de Natal.' : blackFriday ? ' Semana da Black Friday.' : ''}`,
       diagnostico: roas >= 4.5 ? 'Semana dentro da meta, sem alerta crítico.' : 'Semana um pouco abaixo da média, acompanhando de perto antes de ajustar.',
-      otimizacoes_realizadas: 'Revisão de lances e públicos conforme o ritmo da semana.',
+      otimizacoes_realizadas: natal
+        ? 'Orçamento da campanha de Natal aumentado nas 4 campanhas, priorizando Pesquisa e Prospecção.'
+        : 'Revisão de lances e públicos conforme o ritmo da semana.',
       creatives_used_snapshot: Math.min(15, 3 + (idx % 4)),
       changes_used_snapshot: Math.min(12, 2 + (idx % 3)),
       proximos_passos: [{ titulo: 'Acompanhar ritmo de verba e CPA na próxima semana', data: null }],
@@ -521,7 +539,7 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
       tipo: 'estrategica_mensal',
       status: 'publicada',
       published_at: new Date(Date.UTC(m2.year, m2.month0 + 1, 3)).toISOString(),
-      resumo: `Mês de consolidação: ${brl(spendBetween(r2.start, r2.end))} investidos, ROAS em torno de 5. Pós-venda ativo, primeiras reativações confirmadas.`,
+      resumo: `Mês de consolidação: ${brl(spendBetween(r2.start, r2.end))} investidos (verba maior na Black Friday), ROAS em torno de 5. Pós-venda ativo, primeiras reativações confirmadas.`,
       diagnostico: 'Mensagens de pós-venda/reativação (LTV) no WhatsApp Business já em operação, com primeiras recompras atribuídas. Performance Max absorveu bem o aumento de verba testado no fim do mês 1.',
       otimizacoes_realizadas: 'Aumento de verba em Performance Max, novo criativo de vídeo na Remarketing, ativação do fluxo de pós-venda.',
       creatives_used_snapshot: 8,
@@ -546,13 +564,13 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
       // Mês atual ainda aberto: a estratégica sai no dia 3 do mês seguinte.
       status: 'rascunho',
       published_at: null,
-      resumo: `Mês de escala: investimento projetado acima da verba incluída no plano (~${brl(SPEND_M3_PROJECTED)}), com aprovação prévia pendente de confirmação formal do cliente.`,
+      resumo: `Campanha de Natal: investimento projetado acima da verba incluída no plano (~${brl(SPEND_M3_PROJECTED)}), com aprovação prévia pendente de confirmação formal do cliente.`,
       diagnostico: 'Resultado justificou o aumento de verba (ROAS seguindo acima de 5) — o "Ritmo de verba" já avisou que o mês vai passar da verba gerenciada incluída no plano Dominação (R$90.000), então o modificador do Anexo I se aplica, mediante aprovação prévia por escrito.',
       otimizacoes_realizadas: 'Aumento de verba em todas as 4 campanhas, priorizando Pesquisa e Prospecção (maior ROAS marginal).',
       creatives_used_snapshot: 11,
       changes_used_snapshot: 9,
       proximos_passos: [
-        { titulo: 'Confirmar aprovação formal do aumento de verba com o cliente', data: isoDate(new Date(Date.UTC(m3.year, m3.month0 + 1, 2))) },
+        { titulo: 'Confirmar aprovação formal do aumento de verba com o cliente', data: approvalDue },
         { titulo: 'Planejar cenário de escala pro próximo trimestre', data: isoDate(new Date(Date.UTC(m3.year, m3.month0 + 1, 10))) },
       ],
       pendencias_cliente_texto: 'Confirmar por escrito a aprovação do investimento acima da verba incluída (cláusula 4.6 do Anexo I).',

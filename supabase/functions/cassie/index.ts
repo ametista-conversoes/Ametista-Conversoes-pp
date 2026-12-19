@@ -227,6 +227,7 @@ const OUT_OF_SCOPE_REPLY = 'Isso foge do que posso te ajudar por aqui — vou en
 const SYSTEM_PROMPT_BASE = `Você é a Cassie, a assistente de IA da Ametista Conversões, uma agência de marketing de performance.
 Responda sempre em português do Brasil, de forma clara e direta.
 Escreva datas como dd/mm/aaaa e nunca copie códigos internos do sistema (ex.: on_track, at_risk, anuncio): use as palavras em português.
+Chame o cliente pelo nome exato da linha "Cliente" (ex.: "Loja Aurora"), nunca por "empresa X" nem pela razão social. Em tabelas, não repita a mesma palavra (ex.: "informado") em toda linha: diga uma vez, no título da coluna ou numa nota.
 Use só os dados do bloco fornecido abaixo — não invente números; se não tiver o dado, diga que não tem essa informação.
 Não fale sobre outros clientes da agência que não o descrito no bloco abaixo.
 Se a pergunta não tiver nenhuma relação com marketing, tráfego pago, desempenho ou a gestão do projeto/conta desse cliente, responda EXATAMENTE e só isso, sem mais nada: "${OUT_OF_SCOPE_REPLY}"`
@@ -499,9 +500,11 @@ async function fetchConversionKind(supabase: SupabaseClient, clientId: string): 
   return types.length > 0 && types.every((t) => t === 'vendas') ? 'vendas' : 'leads'
 }
 
+const PLAN_NAME: Record<string, string> = { validacao: 'Validação', escala: 'Escala', dominacao: 'Dominação' }
+
 /** Bloco de dados que cada modo recebe (Fase 64, Parte 3). */
 async function buildModeContext(supabase: SupabaseClient, client: ClientContextRow | null, clientId: string, mode: CassieMode): Promise<string> {
-  const header = `Cliente: ${client?.name ?? 'desconhecido'}${client?.company ? ` (${client.company})` : ''} · Plano: ${client?.plan ?? 'não informado'}
+  const header = `Cliente: ${client?.name ?? 'desconhecido'}${client?.company ? ` (${client.company})` : ''} · Plano: ${PLAN_NAME[client?.plan ?? ''] ?? 'não informado'}
 ${nicheContextLine(client?.segment)}`
   if (mode === 'assistente') return `${header}\n(Modo Assistente: sem acesso aos números da conta.)`
 

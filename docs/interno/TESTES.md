@@ -126,3 +126,14 @@
 - [ ] **Reuniões**: nenhuma reunião passada como "Agendada"; só a próxima aparece em "Próximas reuniões".
 - [ ] **Clínica Bella Estética (Escala)**: entrar com `demo@bellaestetica.com.br` (senha demo do `.env.local`); Dashboard, Relatórios (roteiro de atendimento), Metas; no gestor, Revisão de atendimento com ciclo de novembro "Medindo resultado" e antes × depois.
 - [ ] **Loja Aurora (Dominação)**: Análise de concorrentes com 3 concorrentes (novembro publicada, dezembro rascunho); Cassie Auditora sem "at_risk", sem "anuncio" e com datas dd/mm/aaaa.
+
+## 70. Loja Aurora coerente e Cassie sem números confusos (19/12)
+
+Recriar a demo antes (Configurações → Globais → Recriar).
+
+- [ ] **Comentários**: aba Comentários vazia nos clientes de demonstração.
+- [ ] **Dashboard da Aurora (e-commerce)**: sem os cards Leads e Custo por lead e sem Etiquetas da semana; Sorriso e Bella continuam com os três.
+- [ ] **Vendas x conversões**: vendas do mês da Aurora um pouco abaixo das conversões das plataformas (não iguais).
+- [ ] **Tarefa de verba**: "Aprovar por escrito a verba extra da campanha de Natal" com prazo 2 dias após a data em que a demo foi recriada, antes do estouro da verba.
+- [ ] **Análise do gestor (semanais)**: "Semana de dd/mm a dd/mm", ROAS com vírgula; semanas de dezembro citam a campanha de Natal e a última de novembro, a Black Friday.
+- [ ] **Cassie Analista/Auditora (Aurora)**: coluna da variação chamada "Projeção vs. novembro"; sem julho/agosto/setembro zerados ("acompanhamento iniciado em…"); ROAS com 1 casa, igual ao painel; plano escrito "Dominação"; cliente chamado "Loja Aurora".

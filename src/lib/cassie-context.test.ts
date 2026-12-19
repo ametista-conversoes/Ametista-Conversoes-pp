@@ -61,6 +61,22 @@ describe('buildAnalystBlock', () => {
     expect(block).toContain('Investimento | R$ 7.000,00 | — | R$ 18.000,00 | s/ base')
     expect(block).toContain('só a partir do 7º dia')
   })
+
+  it('coluna de variação diz "projeção vs." e meses sem dado não entram; ROAS com 1 casa', () => {
+    const zero = { impressions: 0, clicks: 0, conversions: 0, leads: 0, average_ticket: 500 }
+    const months = [
+      monthKpis({ month: '2026-12-01', spend: 1000, sales: 20, impressions: 6000, clicks: 120, conversions: 20, leads: 15, average_ticket: 500 }, '2026-12-10'),
+      monthKpis({ month: '2026-11-01', spend: 3000, sales: 12, ...base }, '2026-12-10'),
+      monthKpis({ month: '2026-10-01', spend: 0, sales: null, ...zero }, '2026-12-10'),
+      monthKpis({ month: '2026-09-01', spend: 0, sales: null, ...zero }, '2026-12-10'),
+    ]
+    const block = buildAnalystBlock(months, [], '2026-12-10')
+    expect(block).toContain('projeção vs. novembro de 2026')
+    expect(block).toContain('Acompanhamento iniciado em novembro de 2026')
+    expect(block).not.toContain('outubro de 2026 |')
+    expect(block).not.toContain('setembro de 2026')
+    expect(block).toMatch(/\| 2,0x \|/) // 6000 ÷ 3000: 1 casa, igual ao painel
+  })
 })
 
 describe('buildFunnelBlock', () => {
