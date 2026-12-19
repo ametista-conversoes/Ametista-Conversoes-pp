@@ -38,7 +38,7 @@ export function GoalsProgressCard({ goals }: GoalsProgressCardProps) {
                 {isLowerBetterMetric(goal.metric_type)
                   ? `${formatGoalValue(goal.metric_type, current, goal.unit)} · meta: até ${formatGoalValue(goal.metric_type, target, goal.unit)}`
                   : `${formatGoalValue(goal.metric_type, current, goal.unit)} de ${formatGoalValue(goal.metric_type, target, goal.unit)}`}{' '}
-                ({percent}%)
+                ({goalProgressPercent(goal.metric_type, current, target, { capped: false })}%)
               </p>
             </div>
           )

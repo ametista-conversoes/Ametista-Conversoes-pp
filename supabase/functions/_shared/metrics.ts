@@ -483,6 +483,47 @@ export function goalAttainment(metricType: string | null, current: number | null
   return (current / target) * 100
 }
 
+export type AutoGoalStatus = 'on_track' | 'at_risk' | 'off_track'
+
+/** Metas de volume (somam ao longo do mês): comparadas pela projeção do fim
+ * do mês enquanto o mês está aberto. */
+export const VOLUME_GOAL_TYPES = new Set(['leads', 'leads_qualificados', 'vendas', 'faturamento', 'impressoes', 'cliques', 'conversoes'])
+
+/** Status de uma meta automática pelo ritmo do mês (null = sem dado para
+ * decidir; o status gravado fica como está). Regras:
+ * - volume (leads, vendas, faturamento, cliques…): projeção do fim do mês
+ *   (ou o total, com o mês fechado) ≥ 100% da meta = no caminho certo,
+ *   80–99% = em risco, < 80% = fora da rota;
+ * - custo, menor é melhor (CPA, CPL, CPC, CPM): até a meta = no caminho
+ *   certo, até 15% acima = em risco, mais que isso = fora da rota;
+ * - taxa, maior é melhor (ROAS, CTR, taxa de conversão): na meta ou acima =
+ *   no caminho certo, até 15% abaixo = em risco, mais que isso = fora da rota;
+ * - orçamento (verba do mês): projeção a até 10% da meta, para mais ou para
+ *   menos = no caminho certo, até 20% = em risco, além disso = fora da rota.
+ * No começo do mês (antes do 7º dia) não decide: poucos dias oscilam. */
+export function goalAutoStatus(metricType: string | null, current: number | null, target: number | null, period: Period): AutoGoalStatus | null {
+  const type = metricType ?? ''
+  if (!AUTO_GOAL_TYPES.has(type) || current == null || target == null || target <= 0) return null
+  if (period.partial && period.daysElapsed < MIN_PROJECTION_DAYS) return null
+  if (type === 'orcamento' || VOLUME_GOAL_TYPES.has(type)) {
+    const value = period.partial ? projectMonth(current, period) : current
+    if (value == null) return null
+    if (type === 'orcamento') {
+      const deviation = Math.abs(value / target - 1)
+      return deviation <= 0.1 ? 'on_track' : deviation <= 0.2 ? 'at_risk' : 'off_track'
+    }
+    const r = value / target
+    return r >= 1 ? 'on_track' : r >= 0.8 ? 'at_risk' : 'off_track'
+  }
+  if (LOWER_IS_BETTER.has(type)) {
+    if (current <= 0) return null
+    const r = current / target
+    return r <= 1 ? 'on_track' : r <= 1.15 ? 'at_risk' : 'off_track'
+  }
+  const r = current / target
+  return r >= 1 ? 'on_track' : r >= 0.85 ? 'at_risk' : 'off_track'
+}
+
 // ------------------------------------------------------------- verba
 
 /** Gasto dos últimos 7 dias do período (até `period.end`, inclusive). */

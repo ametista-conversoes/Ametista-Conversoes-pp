@@ -5,7 +5,7 @@
 // Nada aqui inventa fórmula: só grava em cache o que o módulo calculou, para
 // quem lê no banco (Health Score, avisos de meta atrasada, histórico do
 // Dashboard Executivo).
-import { AUTO_GOAL_TYPES, goalCurrentValue, monthlyFeeFor, todayIso, type Metrics } from './metrics.ts'
+import { AUTO_GOAL_TYPES, goalAutoStatus, goalCurrentValue, monthlyFeeFor, todayIso, type Metrics } from './metrics.ts'
 import { fetchMonthsForClients } from './metrics-data.ts'
 
 // deno-lint-ignore no-explicit-any
@@ -19,8 +19,9 @@ async function activeClientIds(db: Db, opts: { includeDemo: boolean }): Promise<
   return ((data ?? []) as Array<{ id: string }>).map((c) => c.id)
 }
 
-/** Grava `smart_goals.current_value` das metas automáticas (cache do módulo)
- * e `client_metric_cache` (entrada do Health Score). */
+/** Grava `smart_goals.current_value` e o status das metas automáticas (cache
+ * do módulo; status pelo ritmo do mês, ver goalAutoStatus) e
+ * `client_metric_cache` (entrada do Health Score). */
 export async function refreshClientCaches(db: Db, clientIds?: string[], today: string = todayIso()) {
   const ids = clientIds ?? (await activeClientIds(db, { includeDemo: true }))
   if (ids.length === 0) return { goals: 0, clients: 0 }
@@ -28,19 +29,22 @@ export async function refreshClientCaches(db: Db, clientIds?: string[], today: s
 
   const { data: goals, error } = await db
     .from('smart_goals')
-    .select('id, client_id, metric_type, current_value')
+    .select('id, client_id, metric_type, current_value, target_value, status')
     .in('client_id', ids)
     .neq('status', 'completed')
   if (error) throw error
 
   let updatedGoals = 0
-  for (const g of (goals ?? []) as Array<{ id: string; client_id: string; metric_type: string | null; current_value: number | null }>) {
+  for (const g of (goals ?? []) as Array<{ id: string; client_id: string; metric_type: string | null; current_value: number | null; target_value: number | null; status: string }>) {
     if (!AUTO_GOAL_TYPES.has(g.metric_type ?? '')) continue
     const current = months.get(g.client_id)?.[0]
     if (!current) continue
     const value = goalCurrentValue(g.metric_type, current.metrics, { labels: current.labels, markedQualifiedLeads: current.qualifiedLeads })
-    if ((value ?? null) === (g.current_value == null ? null : Number(g.current_value))) continue
-    const { error: upErr } = await db.from('smart_goals').update({ current_value: value }).eq('id', g.id)
+    const target = g.target_value == null ? null : Number(g.target_value)
+    // Sem investimento no mês (conta sem anúncio ligado) não há ritmo para julgar.
+    const status = (current.metrics.spend > 0 ? goalAutoStatus(g.metric_type, value, target, current.metrics.period) : null) ?? g.status
+    if ((value ?? null) === (g.current_value == null ? null : Number(g.current_value)) && status === g.status) continue
+    const { error: upErr } = await db.from('smart_goals').update({ current_value: value, status }).eq('id', g.id)
     if (upErr) throw upErr
     updatedGoals++
   }

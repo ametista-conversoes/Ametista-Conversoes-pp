@@ -554,7 +554,7 @@ export default function ClientDetail() {
                       {isLowerBetterMetric(goal.metric_type)
                         ? `${formatGoalValue(goal.metric_type, current, goal.unit)} · meta: até ${formatGoalValue(goal.metric_type, target, goal.unit)}`
                         : `${formatGoalValue(goal.metric_type, current, goal.unit)} de ${formatGoalValue(goal.metric_type, target, goal.unit)}`}{' '}
-                      ({percent}%)
+                      ({goalProgressPercent(goal.metric_type, current, target, { capped: false })}%)
                       {goal.target_date ? ` · Prazo: ${formatDate(goal.target_date)}` : ''}
                     </p>
                   </div>

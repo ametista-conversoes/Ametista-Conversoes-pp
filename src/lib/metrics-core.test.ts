@@ -9,6 +9,7 @@ import {
   labelsForMonth,
   goalCurrentValue,
   monthPeriod,
+  goalAutoStatus,
   nextFeeDueDate,
   periodLabel,
   projectMonth,
@@ -364,5 +365,43 @@ describe('etiquetas da semana', () => {
     expect(labelsForMonth(weeks, '2026-11-01')).toEqual({ novo: 5, qualificado: 2, agendado: 1, venda: 1, perdido: 0 })
     expect(labelsForMonth(weeks, '2026-12-01')?.novo).toBe(4)
     expect(labelsForMonth(weeks, '2027-01-01')).toBeNull()
+  })
+})
+
+describe('status automático das metas', () => {
+  const dec18 = monthPeriod('2026-12-18', '2026-12-18') // 18 de 31 dias
+  const nov = monthPeriod('2026-11-01', '2026-12-18') // fechado
+
+  it('volume: pela projeção do fim do mês', () => {
+    expect(goalAutoStatus('leads', 31, 120, dec18)).toBe('off_track') // projeta 53
+    expect(goalAutoStatus('leads', 60, 120, dec18)).toBe('at_risk') // projeta 103
+    expect(goalAutoStatus('leads', 70, 120, dec18)).toBe('on_track') // projeta 121
+    expect(goalAutoStatus('vendas', 14, 14, nov)).toBe('on_track')
+    expect(goalAutoStatus('vendas', 11, 14, nov)).toBe('off_track')
+    expect(goalAutoStatus('faturamento', 46000, 95000, dec18)).toBe('at_risk')
+  })
+
+  it('custo: menor é melhor, tolerância de 15%', () => {
+    expect(goalAutoStatus('cpa', 266.46, 230, dec18)).toBe('off_track')
+    expect(goalAutoStatus('cpa', 250, 230, dec18)).toBe('at_risk')
+    expect(goalAutoStatus('cpl', 25.79, 28, dec18)).toBe('on_track')
+    expect(goalAutoStatus('cpl', 0, 28, dec18)).toBeNull()
+  })
+
+  it('taxa: maior é melhor, tolerância de 15%', () => {
+    expect(goalAutoStatus('roas', 7.5, 7, dec18)).toBe('on_track')
+    expect(goalAutoStatus('roas', 6.2, 7, dec18)).toBe('at_risk')
+    expect(goalAutoStatus('ctr', 1.5, 2, dec18)).toBe('off_track')
+  })
+
+  it('orçamento: perto da verba combinada', () => {
+    expect(goalAutoStatus('orcamento', 1800, 3000, dec18)).toBe('on_track') // projeta 3.100
+    expect(goalAutoStatus('orcamento', 1000, 3000, dec18)).toBe('off_track')
+  })
+
+  it('sem decisão: meta manual, sem dado ou começo do mês', () => {
+    expect(goalAutoStatus('Taxa de qualificação em 48h', 65, 70, dec18)).toBeNull()
+    expect(goalAutoStatus('leads', null, 120, dec18)).toBeNull()
+    expect(goalAutoStatus('leads', 5, 120, monthPeriod('2026-12-03', '2026-12-03'))).toBeNull()
   })
 })

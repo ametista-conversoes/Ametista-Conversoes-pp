@@ -115,3 +115,14 @@
 - [ ] **Reuniões atrasadas**: logo depois de ativar, devem chegar 2 avisos (as 2 reuniões do Studio Prisma de agosto ainda "Agendadas"); na tela de Reuniões elas aparecem em vermelho com "Atrasada".
 - [ ] **Tarefa atrasada**: criar uma tarefa no Kanban com prazo de ontem num cliente real (ou mudar o prazo de uma) e ver o aviso em até 1 minuto. Apagar depois.
 - [ ] **Abrir arquivo**: em Arquivos, "Abrir" um PDF — a aba nova mostra o endereço do app, não o do Supabase (no Android, abre no leitor de PDF).
+
+## 69. Demo por plano e metas automáticas (19/12)
+- [ ] **Recriar antes de gravar**: Configurações → Globais mostra "Dados gerados hoje"; num dia seguinte, aparece o aviso amarelo para recriar.
+- [ ] **Clínica Sorriso = Validação**: ficha com plano Validação e mensalidade R$ 1.200; investimento do mês perto de R$ 3.000 projetado; Cassie só no modo Assistente; sem as abas Concorrentes e Revisão de atendimento.
+- [ ] **Metas coerentes**: nas 3 clínicas, Dashboard do cliente, ficha do cliente e Metas SMART mostram o mesmo status; leads/vendas projetados abaixo da meta aparecem "Em risco" ou "Fora da rota"; o % do texto pode passar de 100% (barra cheia).
+- [ ] **Análise do gestor x números**: Sorriso — análises de outubro e novembro publicadas citam os mesmos leads, CPL e vendas do Histórico Mensal; dezembro está em rascunho. Bella — análises quinzenais com Meta × Google.
+- [ ] **Teste A/B**: Sorriso mostra "Teste 3 — Oferta" ativo (menos de 30 dias) e "Teste 2 — Criativo" concluído; nenhum teste com o nome do projeto.
+- [ ] **Projeto**: Público-alvo (ICP) preenchido nas 3; tarefa "Atualizar as etiquetas…" com prazo (sexta); Etiquetas da semana atual preenchidas.
+- [ ] **Reuniões**: nenhuma reunião passada como "Agendada"; só a próxima aparece em "Próximas reuniões".
+- [ ] **Clínica Bella Estética (Escala)**: entrar com `demo@bellaestetica.com.br` (senha demo do `.env.local`); Dashboard, Relatórios (roteiro de atendimento), Metas; no gestor, Revisão de atendimento com ciclo de novembro "Medindo resultado" e antes × depois.
+- [ ] **Loja Aurora (Dominação)**: Análise de concorrentes com 3 concorrentes (novembro publicada, dezembro rascunho); Cassie Auditora sem "at_risk", sem "anuncio" e com datas dd/mm/aaaa.

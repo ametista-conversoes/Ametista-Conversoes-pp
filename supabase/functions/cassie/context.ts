@@ -63,6 +63,11 @@ export function monthLabel(month: string): string {
   return `${MONTH_NAMES[m - 1]} de ${y}`
 }
 
+/** AAAA-MM-DD → dd/mm/aaaa (texto que a Cassie repete para o cliente). */
+export const brDate = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : (iso ?? '—'))
+/** Rótulos em português dos códigos do banco (nunca o código cru no texto). */
+export const GOAL_STATUS_TEXT: Record<string, string> = { on_track: 'no caminho certo', at_risk: 'em risco', off_track: 'fora da rota', completed: 'concluída' }
+export const TEST_TYPE_TEXT: Record<string, string> = { anuncio: 'teste de anúncio', segmentacao: 'teste de segmentação', campanha: 'teste de campanha' }
 const brl = (v: number | null) =>
   v == null ? '—' : `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const num = (v: number | null) => (v == null ? '—' : Math.round(v).toLocaleString('pt-BR'))
@@ -170,7 +175,7 @@ export function buildAnalystBlock(months: MonthKpis[], goals: GoalRow[], today: 
   if (current.sales == null) lines.push('Vendas do mês atual ainda não informadas pelo cliente (e nenhum lead marcado como Venda): CPA, receita e ROAS ficam "—".')
   if (current.revenueEstimated) lines.push('Receita = ESTIMADA (vendas × ticket médio da ficha). Diga "receita estimada" ao citar.')
   if (current.agencyFee != null && current.agencyFeePending) {
-    lines.push(`Mensalidade da agência do mês: ${brl(current.agencyFee)}, vence em ${current.agencyFeeDue} e ainda NÃO entra no gasto do mês. Gasto total até agora (só investimento): ${brl(current.totalCost)}. Resultado estimado até agora (receita − gasto total): ${brl(current.estimatedResult)}. Ao citar, diga que a mensalidade entra a partir do vencimento.`)
+    lines.push(`Mensalidade da agência do mês: ${brl(current.agencyFee)}, vence em ${brDate(current.agencyFeeDue)} e ainda NÃO entra no gasto do mês. Gasto total até agora (só investimento): ${brl(current.totalCost)}. Resultado estimado até agora (receita − gasto total): ${brl(current.estimatedResult)}. Ao citar, diga que a mensalidade entra a partir do vencimento.`)
   } else if (current.agencyFee != null) {
     lines.push(`Mensalidade da agência no mês: ${brl(current.agencyFee)}. Gasto total (investimento + mensalidade): ${brl(current.totalCost)}. Resultado estimado (receita − gasto total): ${brl(current.estimatedResult)}.`)
   }
@@ -189,7 +194,7 @@ export function buildAnalystBlock(months: MonthKpis[], goals: GoalRow[], today: 
     lines.push('\nOutras metas do mês: meta | atual | alvo | atingimento | status')
     for (const g of otherGoals) {
       const a = goalAttainment(g.metric_type, g.current_value, g.target_value)
-      lines.push(`"${g.title}" | ${g.current_value ?? '—'} | ${g.target_value ?? '—'} | ${a != null ? `${a.toFixed(0)}%` : '—'} | ${g.status}`)
+      lines.push(`"${g.title}" | ${g.current_value ?? '—'} | ${g.target_value ?? '—'} | ${a != null ? `${a.toFixed(0)}%` : '—'} | ${GOAL_STATUS_TEXT[g.status] ?? g.status}`)
     }
   }
   return lines.join('\n')
@@ -268,7 +273,7 @@ export function buildAbBlock(tests: AbTest[], today: string): string {
   const lines = ['Testes A/B ativos (últimos 30 dias por variante):']
   for (const t of tests) {
     lines.push(
-      `- "${t.title}" (tipo: ${t.testType}, rodando há ${daysBetween(t.startedOn, today)} dias${t.minSpend ? `, gasto mínimo por variante: ${brl(t.minSpend)}` : ''})`,
+      `- "${t.title}" (${TEST_TYPE_TEXT[t.testType] ?? t.testType}, rodando há ${daysBetween(t.startedOn, today)} dias${t.minSpend ? `, gasto mínimo por variante: ${brl(t.minSpend)}` : ''})`,
     )
     for (const v of t.variants) {
       lines.push(
@@ -398,7 +403,7 @@ export function detectRisks(input: AuditInput): Risk[] {
     risks.push({
       severity: input.overdueClientTasks.length >= 3 || daysBetween(oldest.due_date, today) > 7 ? 'alta' : 'média',
       title: 'Tarefas do cliente atrasadas',
-      evidence: `${input.overdueClientTasks.length} tarefa(s) atrasada(s); a mais antiga: "${oldest.title}" (prazo ${oldest.due_date}, ${daysBetween(oldest.due_date, today)} dias).`,
+      evidence: `${input.overdueClientTasks.length} tarefa(s) atrasada(s); a mais antiga: "${oldest.title}" (prazo ${brDate(oldest.due_date)}, ${daysBetween(oldest.due_date, today)} dias).`,
       action: 'Cobrar o cliente com o prazo novo e registrar nos Comentários o que está travado por isso.',
     })
   }
@@ -462,7 +467,7 @@ export function detectRisks(input: AuditInput): Risk[] {
       risks.push({
         severity: 'média',
         title: `Teste A/B sem decisão: "${t.title}"`,
-        evidence: `Rodando há ${running} dias (tipo ${t.testType}) sem vencedor definido.`,
+        evidence: `Rodando há ${running} dias (${TEST_TYPE_TEXT[t.testType] ?? t.testType}) sem vencedor definido.`,
         action: 'Comparar as variantes, escolher a vencedora e encerrar o teste (ou registrar por que continua).',
       })
     }

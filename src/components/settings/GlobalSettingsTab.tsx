@@ -1,22 +1,29 @@
 import { useState } from 'react'
-import { Flag, RefreshCw, Trash2 } from 'lucide-react'
+import { AlertTriangle, Flag, RefreshCw, Trash2 } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useFeatureFlags } from '@/hooks/useClientPortalData'
-import { recreateDemoData, removeDemoData } from '@/lib/demo-data'
+import { demoDataDate, recreateDemoData, removeDemoData } from '@/lib/demo-data'
+import { formatDate } from '@/lib/format'
+import { todayIso } from '@/lib/metrics'
 
 export function GlobalSettingsTab() {
   const { data: flags, isLoading } = useFeatureFlags()
   const [recreating, setRecreating] = useState(false)
   const [removing, setRemoving] = useState(false)
+  const queryClient = useQueryClient()
+  const { data: generatedOn } = useQuery({ queryKey: ['demo-data-date'], queryFn: demoDataDate })
+  const stale = generatedOn != null && generatedOn < todayIso()
 
   async function handleRecreate() {
     setRecreating(true)
     try {
       await recreateDemoData()
       toast.success('Dados de demonstração recriados.')
+      await queryClient.invalidateQueries()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Não foi possível recriar os dados de demonstração.')
     } finally {
@@ -29,6 +36,7 @@ export function GlobalSettingsTab() {
     try {
       await removeDemoData()
       toast.success('Dados de demonstração removidos.')
+      await queryClient.invalidateQueries()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Não foi possível remover os dados de demonstração.')
     } finally {
@@ -86,8 +94,20 @@ export function GlobalSettingsTab() {
         <CardContent className="space-y-3 p-0 pt-4">
           <p className="text-sm text-muted-foreground">
             Gera (ou apaga) a conta fictícia usada pra demonstrar a plataforma a prospects — sempre com datas
-            relativas a hoje, nunca mexe em cliente real.
+            relativas a hoje, nunca mexe em cliente real. Um perfil por plano: Clínica Sorriso (Validação), Clínica
+            Bella Estética (Escala) e Loja Aurora (Dominação).
           </p>
+          {generatedOn && (
+            <p
+              data-testid="demo-data-date"
+              className={stale ? 'flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 p-2 text-sm text-amber-300' : 'text-xs text-muted-foreground'}
+            >
+              {stale && <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />}
+              {stale
+                ? `Dados gerados em ${formatDate(generatedOn)}: datas, metas e reuniões já estão desatualizadas. Recrie antes de gravar ou apresentar.`
+                : `Dados gerados hoje (${formatDate(generatedOn)}).`}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="secondary" size="sm" onClick={handleRecreate} disabled={recreating || removing}>
               <RefreshCw className="h-4 w-4" />

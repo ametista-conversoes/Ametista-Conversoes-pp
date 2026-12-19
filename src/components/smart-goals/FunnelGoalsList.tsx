@@ -80,7 +80,7 @@ export function FunnelGoalsList({ clientName, goals, deleteMode }: FunnelGoalsLi
                 {isLowerBetterMetric(metric)
                   ? `${formatGoalValue(metric, current)} · meta: até ${formatGoalValue(metric, target)}`
                   : `${formatGoalValue(metric, current)} de ${formatGoalValue(metric, target)}`}{' '}
-                ({percent}%)
+                ({goalProgressPercent(goal.metric_type, goal.current_value, goal.target_value, { capped: false })}%)
                 {goal.target_date ? ` · Prazo: ${formatDate(goal.target_date)}` : ''}
                 {isAutoGoalMetric(metric) ? '' : ' · atualização manual'}
               </p>

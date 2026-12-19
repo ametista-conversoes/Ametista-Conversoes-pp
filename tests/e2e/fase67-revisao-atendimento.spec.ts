@@ -3,12 +3,12 @@ import { createClient } from '@supabase/supabase-js'
 import { getAuthenticatedClient, loginAs } from './fixtures.ts'
 import { runServiceReviewJobs } from '../../supabase/functions/_shared/service-review-jobs.ts'
 
-// Revisão de atendimento — só com a conta de demonstração "Clínica Sorriso
+// Revisão de atendimento — só com a conta de demonstração "Clínica Bella Estética
 // (demo)". Tudo que o teste cria é apagado no fim. Senha do login demo em
 // DEMO_LOGIN_PASSWORD (.env.local).
 
-const DEMO_EMAIL = 'demo@clinicasorriso.com.br'
-const DEMO_NAME = 'Clínica Sorriso (demo)'
+const DEMO_EMAIL = 'demo@bellaestetica.com.br'
+const DEMO_NAME = 'Clínica Bella Estética (demo)'
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
 async function demoClientSession() {
@@ -46,7 +46,7 @@ test('Parte 1: lista só Escala/Dominação, cria ciclo e mostra a mensagem para
   await pop.getByRole('button', { name: 'Dez' }).click()
   try {
     await page.getByRole('button', { name: 'Novo ciclo' }).click()
-    await expect(page.getByTestId('request-prints-message')).toContainText('Clínica Sorriso, para a revisão do roteiro de atendimento')
+    await expect(page.getByTestId('request-prints-message')).toContainText('Clínica Bella Estética, para a revisão do roteiro de atendimento')
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('cycle-status')).toHaveText('Coletando conversas')
     await page.getByRole('button', { name: 'Classificando' }).click()
@@ -176,7 +176,7 @@ test('Parte 3: entrada da C.A.S.S.I.E. sem imagem, telefone, e-mail nem observa�
     const body = (await res.json()) as { payload: string; points: string[]; error?: string }
     expect(res.status, body.error).toBe(200)
     expect(body.points).toEqual(['sem_resposta', 'so_preco']) // empate: ordem da lista fixa
-    expect(body.payload).toContain('Clínica: Clínica Sorriso')
+    expect(body.payload).toContain('Clínica: Clínica Bella Estética')
     expect(body.payload).toContain('lead: "Quanto custa? meu cel [telefone removido]"')
     for (const secret of ['98888', '7777', 'ana.e2e@', '3333-4444', 'OBS SECRETA', 'OUTRA OBS', 'segredo.png', path, 'data:image', 'storage']) {
       expect(body.payload, secret).not.toContain(secret)
@@ -233,7 +233,7 @@ test('Parte 4/5: Roteiro v2 só com aprovada; publicar → Arquivos, Análise do
     await page.getByLabel('Meta para o próximo mês').fill('Lead → agendamento de 30% para 40%.')
     const download = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Gerar Roteiro v2 (PDF)' }).click()
-    expect((await download).suggestedFilename()).toMatch(/^roteiro-atendimento-v2-clinica-sorriso-2019-07\.pdf$/)
+    expect((await download).suggestedFilename()).toMatch(/^roteiro-atendimento-v2-clinica-bella-estetica-2019-07\.pdf$/)
 
     // Existe análise do período de hoje? (o teste não pode apagar uma real)
     const today = new Date().toISOString().slice(0, 10)

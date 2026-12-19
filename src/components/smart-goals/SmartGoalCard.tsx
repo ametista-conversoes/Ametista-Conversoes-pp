@@ -69,7 +69,7 @@ export function SmartGoalCard({ goal, deleteMode }: SmartGoalCardProps) {
             {isLowerBetterMetric(goal.metric_type)
               ? `${formatGoalValue(metric, current, goal.unit)} · meta: até ${formatGoalValue(metric, target, goal.unit)}`
               : `${formatGoalValue(metric, current, goal.unit)} de ${formatGoalValue(metric, target, goal.unit)}`}{' '}
-            ({percent}%)
+            ({goalProgressPercent(goal.metric_type, current, target, { capped: false })}%)
             {goal.target_date ? ` · Prazo: ${formatDate(goal.target_date)}` : ''}
           </p>
           {isAutoGoalMetric(goal.metric_type) && (

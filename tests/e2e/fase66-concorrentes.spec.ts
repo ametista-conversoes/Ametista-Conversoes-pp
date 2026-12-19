@@ -2,12 +2,15 @@ import { expect, test } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { getAuthenticatedClient, loginAs } from './fixtures.ts'
 
-// Análise de concorrentes — só com a conta de demonstração "Clínica Sorriso
-// (demo)" (plano Dominação). Tudo que o teste cria é apagado no fim.
+// Análise de concorrentes — só com a conta de demonstração "Loja Aurora"
+// (plano Dominação). Tudo que o teste cria é apagado no fim; os dados que a
+// demo já traz (3 concorrentes, meses atuais) não são tocados.
 // Senha do login demo em DEMO_LOGIN_PASSWORD (.env.local).
 
-const DEMO_EMAIL = 'demo@clinicasorriso.com.br'
-const DEMO_NAME = 'Clínica Sorriso (demo)'
+const DEMO_EMAIL = 'demo@lojaaurora.com'
+const DEMO_NAME = 'Loja Aurora'
+// Cliente demo Dominação sem concorrente cadastrado (teste do aviso).
+const DEMO_NO_COMPETITORS = 'Auditoria (demo)'
 
 async function demoClientSession() {
   const password = process.env.DEMO_LOGIN_PASSWORD
@@ -299,7 +302,7 @@ test('Parte 5: Lembretes do gestor nas Configurações (dia do mês)', async ({ 
 
 test('apagar rascunho e aviso sem concorrente cadastrado', async ({ page }) => {
   const admin = await getAuthenticatedClient('admin')
-  const { data: client } = await admin.from('clients').select('id').eq('name', DEMO_NAME).single()
+  const { data: client } = await admin.from('clients').select('id').eq('name', DEMO_NO_COMPETITORS).single()
   const clientId = client!.id as string
   const { data: own } = await admin.from('competitors').select('id').eq('client_id', clientId)
   test.skip((own ?? []).length > 0, 'cliente demo já tem concorrentes cadastrados')
