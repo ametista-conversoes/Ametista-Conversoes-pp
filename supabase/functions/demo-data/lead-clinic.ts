@@ -111,7 +111,6 @@ interface Content {
   clientTasks: Array<{ title: string; category: string; priority: string; due_date: string | null; done: boolean; recurrence_interval?: string }>
   analyses: (s: Stats) => Row[]
   meetings: MeetingSpec[]
-  comments: Array<{ content: string; author: 'gestor' | 'cliente' }>
   files: Row[]
   approvals: Row[]
   incidents: Row[]
@@ -561,20 +560,7 @@ export async function seedLeadClinic(db: Db, clientId: string, todayISO: string,
   }
   await insertInChunks(db, 'meetings', meetingRows)
 
-  // ---- Comentários, arquivos, aprovações, alertas e incidentes ----
-  await insertInChunks(
-    db,
-    'comments',
-    c.comments.map((m) => ({
-      title: null,
-      content: m.content,
-      client_id: clientId,
-      entity_type: 'general',
-      entity_id: clientId,
-      author_name: m.author === 'gestor' ? p.gestorName : p.company,
-      author_role: m.author,
-    })),
-  )
+  // ---- Arquivos, aprovações, alertas e incidentes ----
   await insertInChunks(db, 'file_items', c.files.map((f) => ({ client_id: clientId, ...f })))
   await insertInChunks(db, 'approvals', c.approvals.map((a) => ({ client_id: clientId, feedback: null, requires_explicit_approval: false, ...a })))
   await insertInChunks(db, 'metric_alert_thresholds', c.alertThresholds.map((t) => ({ client_id: clientId, enabled: true, ...t })))
@@ -798,12 +784,6 @@ export const SORRISO: LeadClinicProfile = {
         { title: 'Reunião mensal — resultados do mês 2', date: ctx.day(3, 3), slug: 'mes2' },
         { title: 'Reunião de fechamento — decisão do dia 90', date: ctx.day(4, 5), slug: 'fechamento' },
       ],
-      comments: [
-        { content: 'Configuramos o Kit de Atendimento no WhatsApp de vocês. Dá uma olhada nas etiquetas e me avisa se quiser ajustar alguma mensagem.', author: 'gestor' },
-        { content: 'Ficou ótimo! Dá para adicionar uma resposta rápida para quem pergunta sobre parcelamento?', author: 'cliente' },
-        { content: 'Incluí no roteiro. A análise do mês 2 já está na aba Relatórios.', author: 'gestor' },
-        { content: 'Para renovar os anúncios precisamos de fotos e vídeos novos da equipe. Consegue mandar até o fim da semana?', author: 'gestor' },
-      ],
       files: [
         { name: 'Plano de 90 dias (demo).pdf', folder: 'Planejamento', file_url: pdfUrl, file_type: 'application/pdf' },
         { name: 'Logo_ClinicaSorriso.png', folder: 'Criativos', file_url: 'https://picsum.photos/seed/sorriso-logo/800/600', file_type: 'image/png' },
@@ -972,11 +952,6 @@ export const BELLA: LeadClinicProfile = {
         { title: 'Reunião quinzenal', date: ctx.day(3, 17), slug: 'q5' },
         { title: 'Reunião quinzenal', date: ctx.day(4, 2), slug: 'q6' },
         { title: 'Reunião quinzenal', date: ctx.day(4, 16), slug: 'q7' },
-      ],
-      comments: [
-        { content: 'O roteiro v2 de atendimento está publicado na aba Relatórios. As respostas rápidas novas já podem ser usadas.', author: 'gestor' },
-        { content: 'Começamos a usar ontem. A resposta sobre parcelamento ajudou bastante.', author: 'cliente' },
-        { content: 'Ótimo. Na próxima quinzena comparo o lead → agendamento com o mês anterior.', author: 'gestor' },
       ],
       files: [
         { name: 'Plano de 90 dias — Bella (demo).pdf', folder: 'Planejamento', file_url: pdfUrl, file_type: 'application/pdf' },

@@ -594,12 +594,6 @@ async function seedLojaAurora(supabase: SupabaseClient, clientId: string, todayI
   })
   await insertInChunks(supabase, 'meetings', meetingRows)
 
-  // ---- Comentários ----
-  await insertInChunks(supabase, 'comments', [
-    { title: null, content: 'Time, o investimento desse mês vai passar da verba incluída no plano — já alinhado com vocês o motivo (sazonalidade boa). Só preciso da aprovação formal por escrito.', client_id: clientId, entity_type: 'general', entity_id: clientId, author_name: 'Davi (Gestor)', author_role: 'gestor' },
-    { title: null, content: 'Aprovado! Pode seguir com o aumento, os números estão muito bons.', client_id: clientId, entity_type: 'general', entity_id: clientId, author_name: 'Loja Aurora', author_role: 'cliente' },
-  ])
-
   // ---- Arquivos + aprovações ----
   await insertInChunks(supabase, 'file_items', [{ name: 'Catálogo_NovaColecao.pdf', client_id: clientId, folder: 'Criativos', file_url: 'https://upload.wikimedia.org/wikipedia/commons/8/8d/Example.pdf', file_type: 'application/pdf' }])
   await insertInChunks(supabase, 'approvals', [
