@@ -12,9 +12,14 @@ interface SubScore {
 interface HealthScoreGaugeProps {
   score: number | null
   subScores: SubScore[]
-  /** Riscos altos abertos que tiraram pontos (−15 no pilar; nota máxima 74). */
+  /** Riscos altos abertos que tiraram pontos (−15 no pilar). */
   risks?: Array<{ title: string; pillar: string }>
+  /** Ficha do cliente (Portal do Gestor): abre já com o detalhamento. */
+  defaultExpanded?: boolean
 }
+
+/** Pilar abaixo da faixa verde (< 75) = ponto que não está bom. */
+const WEAK_PILLAR_BELOW = 75
 
 const PILLAR_LABEL: Record<string, string> = { desempenho: 'Desempenho', financeiro: 'Financeiro', entrega: 'Entrega' }
 
@@ -24,8 +29,9 @@ function scoreColor(score: number) {
   return '#e34948'
 }
 
-export function HealthScoreGauge({ score, subScores, risks = [] }: HealthScoreGaugeProps) {
-  const [expanded, setExpanded] = useState(false)
+export function HealthScoreGauge({ score, subScores, risks = [], defaultExpanded = false }: HealthScoreGaugeProps) {
+  const [expanded, setExpanded] = useState(defaultExpanded)
+  const weak = subScores.filter((s) => s.value !== null && s.value < WEAK_PILLAR_BELOW)
   const safeScore = score ?? 0
   const radius = 42
   const circumference = 2 * Math.PI * radius
@@ -72,11 +78,27 @@ export function HealthScoreGauge({ score, subScores, risks = [] }: HealthScoreGa
 
       {expanded && (
         <div className="mt-5 space-y-4 border-t border-[#1A2540] pt-4">
+          {score !== null && (
+            <p className="text-sm" data-testid="health-weak-pillars">
+              {weak.length === 0 ? (
+                <span className="text-emerald-400">Todos os pilares estão bons.</span>
+              ) : (
+                <span className="text-muted-foreground">
+                  Não está bom:{' '}
+                  <span className="font-medium text-foreground">
+                    {weak.map((s) => `${s.label} (${s.value})`).join(', ')}
+                  </span>
+                </span>
+              )}
+            </p>
+          )}
           {subScores.map((s) => (
             <div key={s.label}>
               <div className="mb-1 flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">{s.label}</span>
-                <span className="text-foreground">{s.value ?? '—'}</span>
+                <span className="font-medium" style={s.value !== null ? { color: scoreColor(s.value) } : undefined}>
+                  {s.value ?? '—'}
+                </span>
               </div>
               <Progress value={s.value ?? 0} />
             </div>
@@ -91,7 +113,6 @@ export function HealthScoreGauge({ score, subScores, risks = [] }: HealthScoreGa
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-xs text-muted-foreground/80">Enquanto houver risco alto aberto, a nota fica no máximo em 74.</p>
             </div>
           )}
         </div>

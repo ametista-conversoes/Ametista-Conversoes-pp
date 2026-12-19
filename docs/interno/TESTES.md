@@ -137,3 +137,13 @@ Recriar a demo antes (Configurações → Globais → Recriar).
 - [ ] **Tarefa de verba**: "Aprovar por escrito a verba extra da campanha de Natal" com prazo 2 dias após a data em que a demo foi recriada, antes do estouro da verba.
 - [ ] **Análise do gestor (semanais)**: "Semana de dd/mm a dd/mm", ROAS com vírgula; semanas de dezembro citam a campanha de Natal e a última de novembro, a Black Friday.
 - [ ] **Cassie Analista/Auditora (Aurora)**: coluna da variação chamada "Projeção vs. novembro"; sem julho/agosto/setembro zerados ("acompanhamento iniciado em…"); ROAS com 1 casa, igual ao painel; plano escrito "Dominação"; cliente chamado "Loja Aurora".
+
+## 71. Health Score com riscos altos da Auditora (19/12)
+
+Regra: cada risco ALTO da Auditora tira 15 pontos do pilar dele (verba → Financeiro; tarefas do cliente atrasadas → Entrega; CPL acima da meta, conversões zeradas e leads parados → Desempenho). A nota é a média dos pilares, sem teto. A rotina de métricas (de hora em hora) grava os riscos; a nota é recalculada todo dia às 06:00 ou em "Recalcular agora".
+
+- [ ] **Portal do Cliente (Loja Aurora)**: Dashboard → clicar no Health Score → pilares coloridos, "Não está bom: Financeiro (65)" e quadro "Riscos altos em aberto" com a verba (−15 em Financeiro).
+- [ ] **Ficha do cliente (Portal do Gestor → Clientes → Loja Aurora)**: card do Health Score já aberto, com os mesmos pilares, "Não está bom" e riscos.
+- [ ] **Cliente sem risco alto (Clínica Bella Estética)**: sem o quadro de riscos; pilares abaixo de 75 aparecem em "Não está bom".
+- [ ] **Recalcular agora** na ficha: a nota e os pilares atualizam sem recarregar a página.
+- [ ] **Notas de hoje**: Auditoria 62, Loja Aurora 88, Bella 95, Sorriso 93.

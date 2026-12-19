@@ -152,8 +152,10 @@ export interface HealthRisk {
   pillar: 'desempenho' | 'financeiro' | 'entrega'
 }
 
-export function useHealthRisks() {
-  const { clientId } = useAuth()
+/** Sem argumento: cliente logado. Com `forClientId`: ficha do cliente no Portal do Gestor. */
+export function useHealthRisks(forClientId?: string | null) {
+  const { clientId: ownClientId } = useAuth()
+  const clientId = forClientId ?? ownClientId
   return useQuery({
     queryKey: ['health-risks', clientId],
     queryFn: async () => {

@@ -5,8 +5,8 @@
 -- gravidade alta em `client_metric_cache.high_risks` ([{title, pillar}]).
 -- Regra: cada risco alto tira 15 pontos do pilar dele (verba → Financeiro;
 -- tarefas do cliente atrasadas → Entrega; CPL acima da meta, conversões
--- zeradas e leads parados → Desempenho) e, com qualquer risco alto aberto,
--- a nota final fica no máximo em 74. Incidentes graves continuam só no
+-- zeradas e leads parados → Desempenho). A nota final continua sendo a
+-- média simples dos pilares (sem teto). Incidentes graves continuam só no
 -- Relacionamento (não contam duas vezes).
 --
 -- O cliente passa a ler a própria linha do cache (para ver, no detalhamento
@@ -185,8 +185,8 @@ begin
   v_relacionamento := greatest(0, v_relacionamento_score);
 
   -- Riscos ALTOS da Auditora (gravados pela rotina de métricas, mesma
-  -- verificação da Cassie): −15 no pilar de cada um; com qualquer risco
-  -- alto aberto, a nota final fica no máximo em 74 (faixa amarela).
+  -- verificação da Cassie): −15 no pilar de cada um. A nota final é a
+  -- média dos pilares, já com esses descontos.
   select coalesce(high_risks, '[]'::jsonb) into v_high_risks
     from public.client_metric_cache
    where client_id = p_client_id;
@@ -206,9 +206,6 @@ begin
   if v_relacionamento is not null then v_sum := v_sum + v_relacionamento; v_count := v_count + 1; end if;
 
   v_overall := case when v_count > 0 then round(v_sum / v_count) else null end;
-  if v_overall is not null and jsonb_array_length(v_high_risks) > 0 then
-    v_overall := least(v_overall, 74);
-  end if;
 
   update public.clients
   set health_score = v_overall,

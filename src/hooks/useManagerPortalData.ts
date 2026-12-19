@@ -23,6 +23,10 @@ export interface ManagerClientRecord {
   status: string
   plan: string | null
   health_score: number | null
+  health_performance: number | null
+  health_financial: number | null
+  health_delivery: number | null
+  health_relationship: number | null
   phone: string | null
   logo_url: string | null
   renewal_date: string | null
@@ -282,6 +286,7 @@ export function useRecomputeClientHealthScore() {
     onSuccess: (_data, clientId) => {
       queryClient.invalidateQueries({ queryKey: ['manager-client', clientId] })
       queryClient.invalidateQueries({ queryKey: ['manager-clients'] })
+      queryClient.invalidateQueries({ queryKey: ['health-risks', clientId] })
     },
     onError: () => {
       toast.error('Não foi possível recalcular o Health Score do cliente.')

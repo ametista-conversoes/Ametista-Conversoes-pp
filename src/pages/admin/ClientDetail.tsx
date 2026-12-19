@@ -31,6 +31,7 @@ import { NewProjectDialog } from '@/components/admin/NewProjectDialog'
 import { CassieChatThread } from '@/components/cassie/CassieChatThread'
 import { CassieHeader } from '@/components/cassie/CassieHeader'
 import { CassieMessageForm } from '@/components/cassie/CassieMessageForm'
+import { HealthScoreGauge } from '@/components/dashboard/HealthScoreGauge'
 import { OptionBreakdownBarChart } from '@/components/charts/OptionBreakdownBarChart'
 import { ProjectDetailDialog } from '@/components/project/ProjectDetailDialog'
 import { ApplyWorkflowDialog } from '@/components/workflows/ApplyWorkflowDialog'
@@ -60,6 +61,7 @@ import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useCassieDraft } from '@/hooks/useCassieDraft'
+import { useHealthRisks } from '@/hooks/useClientPortalData'
 import { useCassieMessages, useCassieSending, useClearCassieHistory, useSendCassieMessage } from '@/hooks/useCassieMessages'
 import {
   useActivityChecklistItems,
@@ -131,6 +133,7 @@ export default function ClientDetail() {
   const updateDetails = useUpdateClientDetails()
   const updateNotes = useUpdateClientNotes()
   const recomputeHealthScore = useRecomputeClientHealthScore()
+  const { data: healthRisks } = useHealthRisks(id ?? null)
   const { data: cassieMessages } = useCassieMessages(id ?? '')
   const sendCassieMessage = useSendCassieMessage(id ?? '')
   const clearCassieHistory = useClearCassieHistory(id ?? '')
@@ -486,6 +489,18 @@ export default function ClientDetail() {
               </div>
             </CardContent>
           </Card>
+
+          <HealthScoreGauge
+            score={client.health_score}
+            subScores={[
+              { label: 'Desempenho', value: client.health_performance },
+              { label: 'Financeiro', value: client.health_financial },
+              { label: 'Entrega', value: client.health_delivery },
+              { label: 'Relacionamento', value: client.health_relationship },
+            ]}
+            risks={healthRisks ?? []}
+            defaultExpanded
+          />
 
           <Card className="rounded-xl border border-[#1A2540] bg-[#131C31] p-5 hover:border-purple-600/30 md:p-6">
             <CardHeader className="p-0">
